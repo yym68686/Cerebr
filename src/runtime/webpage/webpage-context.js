@@ -147,8 +147,12 @@ export async function getEnabledTabsContent(chatId = chatManager.currentChatId, 
     const finalTabs = getWebpageSourceTabs(allTabs, switches);
 
     const currentTabId = currentTab?.id;
+    // A local PDF reader can report tab updates while the user scrolls. Reuse
+    // the conversation's saved text until the next explicit question.
     const selectedTabs = finalTabs.filter(
-        (tab) => (!cachedOnly && switches[tab.id] === true) || cachedByUrl.has(webpageCacheIdentity(tab))
+        (tab) => cachedOnly
+            ? !/^file:\/\/[^?#]*\.pdf(?:[?#]|$)/i.test(tab.url) && cachedByUrl.has(webpageCacheIdentity(tab))
+            : switches[tab.id] === true || cachedByUrl.has(webpageCacheIdentity(tab))
     );
     const cacheRevisions = new Map(await Promise.all(
         selectedTabs.map(async (tab) => [

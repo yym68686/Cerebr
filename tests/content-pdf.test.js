@@ -121,4 +121,28 @@ describe('PDF extraction from a selected background tab', () => {
         const result = await extract();
         expect(result?.content).toContain('selected-paper.pdf');
     });
+
+    it('shares one extraction across viewer fragments without dropping the PDF query', async () => {
+        const path = '/selected-paper.PDF?revision=1';
+        window.history.replaceState(null, '', path + '#page=1');
+        await start();
+        const first = extract();
+        window.history.replaceState(null, '', path + '#page=2');
+        const second = extract();
+        await Promise.all([first, second]);
+        window.history.replaceState(null, '', path + '#zoom=100');
+        const result = await extract();
+
+        expect(result.url).toBe(window.location.href);
+        expect(result.content).toContain(path);
+        expect(parsePdf).toHaveBeenCalledOnce();
+        let downloads = sendMessage.mock.calls.filter(([message]) => message.action === 'downloadPDF');
+        expect(downloads[0][0].url).toBe(new URL(path, window.location.href).href);
+
+        window.history.replaceState(null, '', '/selected-paper.PDF?revision=2#page=1');
+        await extract();
+        expect(parsePdf).toHaveBeenCalledTimes(2);
+        downloads = sendMessage.mock.calls.filter(([message]) => message.action === 'downloadPDF');
+        expect(downloads[1][0].url).toBe(new URL('/selected-paper.PDF?revision=2', window.location.href).href);
+    });
 });

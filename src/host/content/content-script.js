@@ -1637,7 +1637,7 @@ async function extractPageContent(skipWaitContent = false) {
   // 检查是否是PDF或者iframe中的PDF
   let pdfUrl = null;
   if (document.contentType === 'application/pdf' ||
-      (window.location.href.includes('.pdf') ||
+      (window.location.href.toLowerCase().includes('.pdf') ||
        document.querySelector('iframe[src*="pdf.js"]') ||
        document.querySelector('iframe[src*=".pdf"]'))) {
     // console.log('检测到PDF文件，尝试提取PDF内容');
@@ -1855,7 +1855,12 @@ function setCachedPdfText(url, text) {
   }
 }
 
-async function extractTextFromPDF(url) {
+async function extractTextFromPDF(sourceUrl) {
+  // Page, zoom and destination fragments affect the viewer, not the PDF bytes.
+  const source = new URL(sourceUrl, window.location.href);
+  source.hash = '';
+  const url = source.href;
+
   await ensurePdfJsReady();
   const pdfjsLib = globalThis.pdfjsLib;
 

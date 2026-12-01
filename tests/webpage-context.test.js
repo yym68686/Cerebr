@@ -234,6 +234,25 @@ describe('selected PDF context', () => {
         expect((await getEnabledTabsContent()).pages.map((page) => page.url)).toEqual(papers.map((page) => page.url));
     });
 
+    it('reuses a saved local PDF while browsing and reads it when asking a question', async () => {
+        const pdf = { ...papers[0], url: 'file:///Users/test/Paper.PDF' };
+        const viewer = { ...pdf, url: pdf.url + '#page=2' };
+        state.memory.set(cacheKey('chat-a'), [{ ...pdf, tabId: pdf.id, content: 'Saved PDF text' }]);
+        browserAdapter.getAllTabs.mockResolvedValue([viewer]);
+        browserAdapter.getCurrentTab.mockResolvedValue(viewer);
+        browserAdapter.sendMessage.mockResolvedValue({ url: viewer.url, title: pdf.title, content: 'Updated PDF text' });
+
+        expect((await getEnabledTabsContent('chat-a', { cachedOnly: true })).pages).toMatchObject([
+            { content: 'Saved PDF text', isCurrent: true },
+        ]);
+        expect(browserAdapter.sendMessage).not.toHaveBeenCalled();
+
+        expect((await getEnabledTabsContent('chat-a')).pages).toMatchObject([
+            { content: 'Updated PDF text', isCurrent: true },
+        ]);
+        expect(browserAdapter.sendMessage).toHaveBeenCalledOnce();
+    });
+
     it('does not transfer a used source to a new URL in the same tab, including legacy selections', async () => {
         state.messages = [{ role: 'user', content: 'Explain the first paper' }];
         state.memory.set(key('chat-a'), { 1: true });

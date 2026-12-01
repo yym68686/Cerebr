@@ -25,7 +25,10 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
         if (data.chatId === chatId) sourceHeight.current = document.querySelector('.composer-sources')?.getBoundingClientRect().height || 0;
     }, [data, chatId]);
     const owner = useRef(null);
-    const refresh = useCallback(() => owner.current?.refresh(), []);
+    const refresh = useCallback(() => {
+        owner.current?.refreshSnapshot();
+        return owner.current?.refresh();
+    }, []);
     useEffect(() => {
         if (!chatId) {
             setData(empty);
@@ -38,16 +41,12 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
             clearTimeout(context.snapshotTimer);
             context.snapshotTimer = setTimeout(() => {
                 if (context.active && !document.hidden) {
-                    void getEnabledTabsContent(chatId, { cachedOnly: true })
-                        .then(() => {
-                            if (context.active) void context.refresh({ snapshot: false });
-                        })
-                        .catch(() => {});
+                    void getEnabledTabsContent(chatId, { cachedOnly: true }).catch(() => {});
                 }
             }, 300);
         };
         // Keep geometry until the new chat's cached or fetched sources are ready.
-        context.refresh = async ({ snapshot = true } = {}) => {
+        context.refresh = async () => {
             const load = ++context.load,
                 mutation = context.mutation;
             const current = () => context.active && load === context.load && mutation === context.mutation;
@@ -122,7 +121,6 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                     };
                     cache.current.set(chatId, next);
                     setData(next);
-                    if (snapshot && cachedPages.length) context.refreshSnapshot();
                 }
             } catch (error) {
                 if (current()) {
@@ -159,6 +157,8 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                 context.refreshSnapshot();
             }
         };
+        // A snapshot write also notifies these subscribers. Refresh the chips
+        // here so the write cannot schedule another extraction.
         const unsubscribe = subscribeWebpageSwitches((id) => {
             if (id === chatId && !context.pending) void context.refresh();
         });
@@ -167,6 +167,7 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
         window.addEventListener('focus', refreshVisible);
         document.addEventListener('visibilitychange', refreshVisible);
         void context.refresh();
+        context.refreshSnapshot();
         return () => {
             context.active = false;
             clearTimeout(context.snapshotTimer);

@@ -523,6 +523,12 @@ describe('Prompt Bar source picker', () => {
         expect(await getCachedWebpagesForChat('a')).toEqual([
             expect.objectContaining({ url: tabs[0].url, content: 'Page content for tab 1' }),
         ]);
+        expect(browserAdapter.sendMessage).toHaveBeenCalledOnce();
+        for (let i = 0; i < 3; i++) await act(async () => advanceTimers(350));
+        expect(browserAdapter.sendMessage).toHaveBeenCalledOnce();
+        await act(async () => state.tabChange());
+        await act(async () => advanceTimers(350));
+        expect(browserAdapter.sendMessage).toHaveBeenCalledTimes(2);
         browserAdapter.getAllTabs.mockResolvedValue([]);
         browserAdapter.getCurrentTab.mockResolvedValue(null);
         await act(async () => root.unmount());
