@@ -167,6 +167,40 @@ it.each(['register', 'login'])('submits an email account name and password for %
     expect(cloudSyncAction).toHaveBeenCalledWith(action, { username: email, password: email });
 });
 
+it('keeps extension autofill values without input events and submits the filled credentials', async () => {
+    environment.desktop = false;
+    environment.extension = true;
+    cloudSyncStore.set({ user: null, connected: false });
+    await act(async () => root.render(<SyncSettings />));
+    await click('[aria-controls="cloud-sync-auth"]');
+    const form = host.querySelector('#cloud-sync-auth');
+    const username = form.querySelector('[autocomplete="username"]');
+    const password = form.querySelector('[autocomplete="current-password"]');
+    expect(form.elements.namedItem('username')).toBe(username);
+    expect(form.elements.namedItem('password')).toBe(password);
+    await fill('[autocomplete="username"]', 'old_user');
+    const credentials = { username: 'saved@example.test', password: 'test-password-123' };
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setValue.call(username, credentials.username);
+    setValue.call(password, credentials.password);
+
+    await act(async () => cloudSyncStore.set({ error: 'Connection interrupted' }));
+    expect(username.value).toBe(credentials.username);
+    expect(password.value).toBe(credentials.password);
+
+    cloudSyncAction.mockRejectedValueOnce(new Error('Sign-in failed'));
+    await act(async () => form.requestSubmit());
+    expect(cloudSyncAction).toHaveBeenLastCalledWith('login', credentials);
+    expect(password.value).toBe(credentials.password);
+
+    cloudSyncAction.mockResolvedValueOnce({ ok: true });
+    await act(async () => form.requestSubmit());
+    expect(cloudSyncAction).toHaveBeenCalledTimes(2);
+    expect(cloudSyncAction).toHaveBeenLastCalledWith('login', credentials);
+    expect(username.value).toBe(credentials.username);
+    expect(password.value).toBe('');
+});
+
 it('shows an ordinary disconnected state and a direct download instead of an unavailable-desktop alert', async () => {
     environment.desktop = false;
     environment.extension = true;

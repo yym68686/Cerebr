@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { Cloud, RefreshDouble, LogOut, CheckCircle, NavArrowDown } from 'iconoir-react';
 import { cloudSyncStore, cloudSyncAction } from '../../runtime/sync/cloud-sync.js';
 import { t } from '../../utils/i18n.js';
@@ -7,18 +7,18 @@ export function CloudSyncSettings() {
     const state = useSyncExternalStore(cloudSyncStore.subscribe, cloudSyncStore.getSnapshot);
     const [mode, setMode] = useState('login'),
         [expanded, setExpanded] = useState(false),
-        [username, setUsername] = useState(''),
-        [reauthUsername, setReauthUsername] = useState(null),
-        [password, setPassword] = useState(''),
         [error, setError] = useState(''),
         [busy, setBusy] = useState(false);
+    const draft = useRef({ username: '', reauthUsername: null, password: '' });
+    const passwordInput = useRef(null);
     const run = async (action, payload) => {
         setBusy(true);
         setError('');
         try {
             await cloudSyncAction(action, payload);
-            setPassword('');
-            if (action === 'login' || action === 'logout') setReauthUsername(null);
+            draft.current.password = '';
+            if (passwordInput.current) passwordInput.current.value = '';
+            if (action === 'login' || action === 'logout') draft.current.reauthUsername = null;
         } catch (e) {
             setError(e.message);
         } finally {
@@ -27,7 +27,8 @@ export function CloudSyncSettings() {
     };
     const needsLogin = state.needsLogin === true;
     const authMode = needsLogin ? 'login' : mode;
-    const account = needsLogin ? (reauthUsername ?? state.user?.username ?? '') : username;
+    const accountKey = needsLogin ? 'reauthUsername' : 'username';
+    const account = draft.current[accountKey] ?? state.user?.username ?? '';
     const feedback = error || (needsLogin ? t('cloud_sync_login_expired') : state.error);
     const status = state.syncing
         ? 'cloud_sync_syncing'
@@ -123,7 +124,13 @@ export function CloudSyncSettings() {
                     id="cloud-sync-auth"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        void run(authMode, { username: account, password });
+                        // Some autofill providers write directly to the fields without firing input events.
+                        const fields = new FormData(e.currentTarget);
+                        const username = fields.get('username');
+                        const password = fields.get('password');
+                        draft.current[accountKey] = username;
+                        draft.current.password = password;
+                        void run(authMode, { username, password });
                     }}
                 >
                     {!needsLogin && (
@@ -148,6 +155,9 @@ export function CloudSyncSettings() {
                         <label>
                             {t(authMode === 'register' ? 'cloud_sync_email' : 'cloud_sync_username')}
                             <input
+                                key={accountKey}
+                                id="cloud-sync-username"
+                                name="username"
                                 className="settings-input"
                                 type={authMode === 'register' ? 'email' : 'text'}
                                 inputMode="email"
@@ -158,23 +168,28 @@ export function CloudSyncSettings() {
                                 minLength={3}
                                 maxLength={254}
                                 required
-                                value={account}
-                                onChange={(e) =>
-                                    (needsLogin ? setReauthUsername : setUsername)(e.target.value)
-                                }
+                                defaultValue={account}
+                                onChange={(e) => {
+                                    draft.current[accountKey] = e.target.value;
+                                }}
                             />
                         </label>
                         <label>
                             {t('cloud_sync_password')}
                             <input
+                                ref={passwordInput}
+                                id="cloud-sync-password"
+                                name="password"
                                 className="settings-input"
                                 type="password"
                                 autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
                                 minLength={10}
                                 maxLength={128}
                                 required
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
+                                defaultValue={draft.current.password}
+                                onChange={(e) => {
+                                    draft.current.password = e.target.value;
+                                }}
                             />
                         </label>
                     </div>
