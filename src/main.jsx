@@ -9,6 +9,7 @@ import { getChatModelSelection } from './domain/chat/model-selection.js';
 import { loadPreferences, preferencesStore, syncLocalizedChats } from './app/state/preferences.js';
 import { openPage } from './app/state/ui-store.js';
 import { ensureMarkdownReady } from '../htmd/latex.js';
+import { LOCAL_PDF_PARAM, localPdfFromOpener } from './platform/local-pdf.js';
 import '../styles/main.css';
 if(globalThis.cerebrDesktop)document.body.dataset.desktopPlatform=globalThis.cerebrDesktop.platform;
 
@@ -55,14 +56,18 @@ async function start() {
     chatManager.getDefaultModelSelection = () => getChatModelSelection(null, apiStore.getSnapshot());
     await syncLocalizedChats();
     void startUISync().catch((error) => console.error('[Cerebr] Desktop sync failed', error));
-    if (
-        new URLSearchParams(location.search).get('open') === 'plugins' &&
-        preferencesStore.getSnapshot().developerMode
-    )
+    const params = new URLSearchParams(location.search);
+    if (params.get('open') === 'plugins' && preferencesStore.getSnapshot().developerMode)
         openPage('plugins');
+    const localPdfRoute = params.get(LOCAL_PDF_PARAM);
+    const localPdf =
+        localPdfRoute && window.parent === window && globalThis.chrome?.runtime?.id
+            ? { route: localPdfRoute, ...(await localPdfFromOpener(chrome, localPdfRoute)) }
+            : null;
+    if (localPdf) document.body.dataset.localPdf = '';
     createRoot(document.getElementById('root')).render(
         <ErrorBoundary>
-            <App />
+            <App localPdf={localPdf} />
         </ErrorBoundary>
     );
     afterFirstPaint(() =>

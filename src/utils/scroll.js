@@ -61,6 +61,8 @@ export function syncChatBottomExtraPadding({ basePaddingPx = 60 } = {}) {
     if (!inputContainer) return;
 
     const inputHeight = inputContainer.getBoundingClientRect().height;
+    if (document.body.hasAttribute('data-local-pdf'))
+        document.body.style.setProperty('--cerebr-composer-height', `${Math.ceil(inputHeight)}px`);
     const extraPadding = Math.max(0, Math.ceil(inputHeight - basePaddingPx));
     document.documentElement.style.setProperty('--chat-bottom-extra-padding', `${extraPadding}px`);
 }

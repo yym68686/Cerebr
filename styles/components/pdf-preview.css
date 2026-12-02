@@ -29,6 +29,9 @@ body[data-pdf-preview="true"] #scroll-to-bottom { right: calc(var(--cerebr-pdf-w
 body[data-desktop-platform]:not([data-desktop-platform='darwin']) .pdf-preview-tabs { padding-right: 138px; }
 body[data-pdf-preview="true"] .desktop-chat-drag-region { right: calc(var(--cerebr-pdf-width) + 12px); }
 .pdf-preview-body { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.pdf-preview-file-picker { padding: 16px; }
+.pdf-preview-file-picker label { display: grid; gap: 12px; }
+.pdf-preview-file-picker input { max-width: 100%; color: inherit; }
 .pdf-preview-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--cerebr-icon-color); pointer-events: none; }
 .pdf-preview-spinner { width: 28px; height: 28px; box-sizing: border-box; border: 2px solid var(--cerebr-surface-border); border-top-color: currentColor; border-radius: 50%; animation: pdf-preview-spin .75s linear infinite; }
 @keyframes pdf-preview-spin { to { transform: rotate(360deg); } }
@@ -49,6 +52,12 @@ body[data-pdf-preview="true"] .desktop-chat-drag-region { right: calc(var(--cere
 @media (max-width: 680px) {
     body[data-pdf-preview="true"] { --cerebr-pdf-width: 100%; }
     body[data-pdf-preview="true"] :is(#chat-container, #input-container, #scroll-to-bottom) { visibility: hidden; }
+    body[data-local-pdf][data-pdf-preview="true"] .pdf-preview {
+        bottom: calc(var(--cerebr-composer-height, 58px) + 18px + env(safe-area-inset-bottom));
+    }
+    body[data-local-pdf][data-pdf-preview="true"] #input-container {
+        right: max(12px, env(safe-area-inset-right)); visibility: visible;
+    }
     body[data-desktop-platform='darwin'] .pdf-preview-tabs { padding-left: 142px; }
 }
 @media (pointer: coarse) {

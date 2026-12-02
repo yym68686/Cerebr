@@ -43,10 +43,11 @@ import { ComposerQuotes } from './components/ComposerQuotes.jsx';
 import { DesktopTitlebar } from './components/DesktopTitlebar.jsx';
 import { PdfPreview } from './components/PdfPreview.jsx';
 import { openPdf, closePdf, closePdfTab } from './state/pdf-preview.js';
+import { REOPEN_LOCAL_PDF } from '../platform/local-pdf.js';
 import { closeImagePreview } from './state/image-preview.js';
 import '../utils/viewport.js';
 
-export function App() {
+export function App({ localPdf }) {
     const ui = useSyncExternalStore(uiStore.subscribe, uiStore.getSnapshot);
     const pluginPageOpen = useSyncExternalStore(pluginUiStore.subscribe, () => !!pluginUiStore.getSnapshot().page);
     const apis = useSyncExternalStore(apiStore.subscribe, apiStore.getSnapshot);
@@ -76,7 +77,32 @@ export function App() {
     const [elapsed, setElapsed] = useState(0);
     const [showScroll, setShowScroll] = useState(false);
     const previousTop = useRef(0);
-    useEffect(() => { closePdf(); }, [chat?.id]);
+    useEffect(() => {
+        if (!localPdf) closePdf();
+    }, [chat?.id, localPdf]);
+    useEffect(() => {
+        if (!localPdf) return;
+        const id = 'browser-local-pdf';
+        const show = () => {
+            const state = uiStore.getSnapshot();
+            if (state.pdf?.id === id && !state.page && !state.navigationOpen) return;
+            const existing = state.pdfTabs.find((tab) => tab.id === id);
+            openPage(null);
+            openPdf(existing || {
+                id,
+                name: localPdf.name || t('pdf_preview_local_file'),
+                initialPage: localPdf.initialPage,
+                localUrl: localPdf.url || '',
+            });
+        };
+        const receive = (message, sender) => {
+            if (sender.id === chrome.runtime.id && !sender.tab &&
+                message?.type === REOPEN_LOCAL_PDF && message.route === localPdf.route) show();
+        };
+        show();
+        chrome.runtime.onMessage.addListener(receive);
+        return () => chrome.runtime.onMessage.removeListener(receive);
+    }, [localPdf]);
     useEffect(() => {
         const next = createSession({ messageInput: inputRef.current, chatContainer: chatRef.current });
         sessionRef.current = next;
@@ -304,12 +330,12 @@ export function App() {
                 )}
             </div>
             <Slot name="shell.chat.after" />
-            {ui.pdf && <PdfPreview key={`pdf-${chat?.id}`} file={ui.pdf} files={ui.pdfTabs}
+            {ui.pdf && <PdfPreview key={localPdf ? 'local-pdf' : `pdf-${chat?.id}`} file={ui.pdf} files={ui.pdfTabs}
                 disabled={!session || !!ui.page || navigationCoversChat || pluginPageOpen || shared.pending}
                 onSelect={openPdf} onClose={closePdfTab}
                 onAdd={(text) => {
                     session.editor.addQuote(text);
-                    if (window.matchMedia('(max-width: 680px)').matches) closePdf();
+                    if (!localPdf && window.matchMedia('(max-width: 680px)').matches) closePdf();
                     session.editor.focus();
                 }}
                 onSend={(text, prompt) => session.pipeline.sendSelection(text, prompt)} />}

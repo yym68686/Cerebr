@@ -6,6 +6,7 @@ const browserPageRequest = createBrowserPageRequests({ api: chrome, getPageConte
 const desktopSync = startExtensionSync({ browserRequest: browserPageRequest });
 import { extensionAssetPath } from '../../platform/assets.js';
 import { createTabConnection } from './tab-connection.js';
+import { createLocalPdfViewer } from './local-pdf-viewer.js';
 import { createBackgroundPluginRuntime } from '../../plugin/background/background-plugin-runtime.js';
 import { isPluginBridgeMessage } from '../../plugin/bridge/plugin-bridge.js';
 import { createPageUserScriptService } from '../../plugin/page/page-user-script-service.js';
@@ -233,6 +234,7 @@ function mergePageDiagnostics(primary = [], secondary = []) {
 }
 
 const tabConnection = createTabConnection({ api: chrome });
+const openLocalPdfViewer = createLocalPdfViewer(chrome, chrome.runtime.getURL(extensionAssetPath('index.html')));
 const isTabConnected = tabConnection.isTabConnected;
 const reinjectContentScript = (tabId) =>
   tabConnection.reinjectContentScript(tabId, extensionAssetPath('content.js'));
@@ -245,6 +247,7 @@ async function handleTabCommand(commandType) {
       console.log('没有找到活动标签页');
       return;
     }
+    if (commandType === 'TOGGLE_SIDEBAR_toggle_sidebar' && await openLocalPdfViewer(tab)) return;
 
     // 检查标签页是否已连接
     const isConnected = await isTabConnected(tab.id);
@@ -366,6 +369,7 @@ async function getPluginRuntimeDiagnosticsSnapshot(tabId = null) {
 chrome.action.onClicked.addListener(async (tab) => {
   console.log('扩展图标被点击');
   try {
+    if (await openLocalPdfViewer(tab)) return;
     // 检查标签页是否已连接
     const isConnected = await isTabConnected(tab.id);
     if (!isConnected && await reinjectContentScript(tab.id)) {

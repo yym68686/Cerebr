@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useLayoutEffect, useRef } from 'react';
 import { t } from '../../utils/i18n.js';
 import { Icon } from './Icon.jsx';
 import { SelectionActions } from './SelectionActions.jsx';
+import { LocalPdfPicker } from './LocalPdfPicker.jsx';
 
 const PdfPages = lazy(() => import('./PdfPreviewPages.jsx'));
 
@@ -9,10 +10,18 @@ export function PdfPreview({ file, files = [file], onSelect, onClose, disabled =
     const root = useRef(null);
     const body = useRef(null);
     const positions = useRef(new Map());
+    const source = file.localFile || file.originalPdf;
+    const { id, name, initialPage } = file;
     const scope = useCallback(() => root.current?.querySelector('.pdf-preview-body'), []);
     const restorePosition = useCallback(() => {
-        if (body.current) body.current.scrollTop = positions.current.get(file.id) || 0;
-    }, [file.id]);
+        const panel = body.current;
+        if (!panel) return;
+        const page = initialPage > 1 && panel.querySelector('.pdf-preview-pages')?.children[initialPage - 1];
+        panel.scrollTop = positions.current.get(id) ?? (page?.offsetTop || 0);
+    }, [id, initialPage]);
+    const loadLocalFile = useCallback((localFile) => {
+        onSelect({ id, name: localFile.name || name, initialPage, localFile });
+    }, [id, initialPage, name, onSelect]);
     useLayoutEffect(() => {
         const element = root.current;
         const focused = document.activeElement;
@@ -29,12 +38,12 @@ export function PdfPreview({ file, files = [file], onSelect, onClose, disabled =
         const element = body.current;
         window.getSelection()?.removeAllRanges();
         element.scrollTop = 0;
-        if (!file.originalPdf) restorePosition();
+        if (!source) restorePosition();
         root.current
             .querySelector('[aria-selected="true"]')
             ?.closest('.pdf-preview-tab')
             ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    }, [file.id, file.originalPdf, restorePosition]);
+    }, [file.id, source, restorePosition]);
     useLayoutEffect(() => {
         const ids = new Set(files.map((tab) => tab.id));
         for (const id of positions.current.keys()) if (!ids.has(id)) positions.current.delete(id);
@@ -111,7 +120,7 @@ export function PdfPreview({ file, files = [file], onSelect, onClose, disabled =
                 id={`pdf-panel-${file.id}`}
                 aria-labelledby={`pdf-tab-${file.id}`}
             >
-                {file.originalPdf ? (
+                {source ? (
                     <Suspense
                         key={file.id}
                         fallback={
@@ -120,8 +129,10 @@ export function PdfPreview({ file, files = [file], onSelect, onClose, disabled =
                             </div>
                         }
                     >
-                        <PdfPages source={file.originalPdf} onReady={restorePosition} />
+                        <PdfPages source={source} onReady={restorePosition} />
                     </Suspense>
+                ) : file.localUrl !== undefined ? (
+                    <LocalPdfPicker key={file.id} url={file.localUrl} onLoad={loadLocalFile} />
                 ) : (
                     <pre className="pdf-preview-legacy-text">{file.text}</pre>
                 )}

@@ -552,6 +552,8 @@
   "pdf_preview_files": {"message": "已開啟的 PDF 檔案"},
   "pdf_preview_close_file": {"message": "關閉 $1"},
   "pdf_preview_page": {"message": "第 $1 頁"},
+  "pdf_preview_local_file": {"message": "本機 PDF"},
+  "pdf_preview_choose_local": {"message": "請選擇本機 PDF，即可使用選取文字操作。"},
   "docx_too_large": {"message": "DOCX 檔案最大支援 10 MB。"},
   "docx_too_complex": {"message": "此 DOCX 結構過於複雜或解壓縮後超出安全限制，請分割文件後重試。"},
   "docx_invalid": {"message": "無法解析此 DOCX，檔案可能已損壞、加密或格式不受支援。請另存為新的 .docx 後重試。"},

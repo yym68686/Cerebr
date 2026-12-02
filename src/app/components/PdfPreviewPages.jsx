@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { openPdfPreview, TextLayer } from '../../runtime/input/pdf-preview.js';
+import { PDF_MAX_PAGES } from '../../runtime/input/pdf-limits.js';
 import { t } from '../../utils/i18n.js';
 
 function PdfPage({ pdf, number, width, defaultSize, scrollRoot }) {
@@ -75,7 +76,7 @@ function PdfPage({ pdf, number, width, defaultSize, scrollRoot }) {
 export default function PdfPreviewPages({ source, onReady }) {
     const root = useRef(null);
     const [document, setDocument] = useState(null);
-    const [error, setError] = useState(false);
+    const [error, setError] = useState('');
     const [width, setWidth] = useState(0);
     const restored = useRef(false);
     useLayoutEffect(() => {
@@ -88,17 +89,23 @@ export default function PdfPreviewPages({ source, onReady }) {
         let cancelled = false,
             loading;
         setDocument(null);
-        setError(false);
+        setError('');
         restored.current = false;
         void (async () => {
-            loading = openPdfPreview(source);
+            const data = source instanceof Blob ? new Uint8Array(await source.arrayBuffer()) : source;
+            if (cancelled) return;
+            loading = openPdfPreview(data);
             const pdf = await loading.promise;
             if (cancelled) return;
+            if (typeof source !== 'string' && pdf.numPages > PDF_MAX_PAGES) {
+                setError('pdf_too_many_pages');
+                return;
+            }
             const page = await pdf.getPage(1);
             const viewport = page.getViewport({ scale: 1 });
             if (!cancelled) setDocument({ pdf, size: { width: viewport.width, height: viewport.height } });
         })().catch(() => {
-            if (!cancelled) setError(true);
+            if (!cancelled) setError('pdf_invalid');
         });
         return () => {
             cancelled = true;
@@ -115,7 +122,7 @@ export default function PdfPreviewPages({ source, onReady }) {
     return (
         <div ref={root} className="pdf-preview-pages">
             {error ? (
-                <p role="alert">{t('pdf_invalid')}</p>
+                <p role="alert">{t(error)}</p>
             ) : !document ? (
                 <div className="pdf-preview-loading" role="status" aria-label={t('drop_reading')}>
                     <span className="pdf-preview-spinner" aria-hidden="true" />
