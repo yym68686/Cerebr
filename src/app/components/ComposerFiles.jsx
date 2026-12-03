@@ -5,15 +5,17 @@ import { t } from '../../utils/i18n.js';
 import { setDraftFiles } from '../../runtime/input/draft-files.js';
 import { isDocx } from '../../runtime/input/docx-limits.js';
 import { isPdf } from '../../runtime/input/pdf-limits.js';
+import { isPptx } from '../../runtime/input/pptx-limits.js';
 import { openPdf } from '../state/pdf-preview.js';
 
-const isDocument = (file) => isDocx(file) || isPdf(file);
+const isMarkdownDocument = (file) => isDocx(file) || isPptx(file);
+const isDocument = (file) => isMarkdownDocument(file) || isPdf(file);
 
 function download(file) {
     const url = URL.createObjectURL(new Blob([file.text], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = isDocx(file) ? `${file.name}.md` : isPdf(file) ? `${file.name}.txt` : file.name;
+    link.download = isMarkdownDocument(file) ? `${file.name}.md` : isPdf(file) ? `${file.name}.txt` : file.name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 }

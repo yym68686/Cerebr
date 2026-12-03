@@ -27,6 +27,7 @@
     "pdfjs-dist": "~5.4.624",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "saxes": "^6.0.0",
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {

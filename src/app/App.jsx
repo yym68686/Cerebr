@@ -17,6 +17,7 @@ import { pluginUiStore } from '../runtime/ui/plugin-ui-store.js';
 import { apiStore } from './state/api-configs.js';
 import { preferencesStore } from './state/preferences.js';
 import { setPlaceholderRestoreResolver } from '../runtime/input/native-editor.js';
+import { PPTX_MIME } from '../runtime/input/pptx-limits.js';
 import { ApiSettings } from './components/ApiSettings.jsx';
 import { Preferences } from './components/Preferences.jsx';
 import { ChatNavigation } from './components/ChatNavigation.jsx';
@@ -379,7 +380,10 @@ export function App({ localPdf }) {
                 <input
                     ref={imagePickerRef}
                     type="file"
-                    accept="image/*,.txt,text/plain,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf"
+                    accept={
+                        'image/*,.txt,text/plain,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf,.pptx,' +
+                        PPTX_MIME
+                    }
                     multiple
                     hidden
                     onChange={(event) => {

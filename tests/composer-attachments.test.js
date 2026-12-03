@@ -140,7 +140,7 @@ it('imports dropped TXT content as a separate file attachment without removing e
  expect(event.defaultPrevented).toBe(true); expect(document.activeElement).toBe(input);
 });
 
-it.each(['docx', 'pdf'])('imports a dropped %s through the native editor without replacing the question', async (extension) => {
+it.each(['docx', 'pdf', 'pptx'])('imports a dropped %s through the native editor without replacing the question', async (extension) => {
     let worker;
     vi.stubGlobal('Worker', class {
         constructor() { worker = this; }

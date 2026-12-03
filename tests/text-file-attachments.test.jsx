@@ -12,6 +12,7 @@ import { setMessageInputContent } from '../src/runtime/input/native-editor.js';
 import { serializeDraftSnapshot } from '../src/runtime/input/draft-snapshot.js';
 import { hasPendingFileImports } from '../src/runtime/input/file-import-state.js';
 import { DOCX_MIME } from '../src/runtime/input/docx-limits.js';
+import { PPTX_MIME } from '../src/runtime/input/pptx-limits.js';
 import { uiStore } from '../src/app/state/ui-store.js';
 let host, root, input, editor;
 beforeEach(async () => {
@@ -113,9 +114,13 @@ function mockWorker() {
     return workers;
 }
 
-it('imports DOCX via a worker, previews literal text without executing markup, and downloads Markdown', async () => {
+it.each([
+    ['report.DOCX', DOCX_MIME, 'report.DOCX'],
+    ['Slides.PPTX', '', 'Slides.PPTX'],
+    ['Slides', PPTX_MIME, 'Slides.pptx'],
+])('imports %s via a worker, previews literal text without executing markup, and downloads Markdown', async (name, type, expectedName) => {
     const workers = mockWorker();
-    const file = new File(['zip'], 'report.DOCX', { type: DOCX_MIME });
+    const file = new File(['zip'], name, { type });
     const text = '# Report\n\n<script>literal</script>\n\n| A | B |\n| --- | --- |\n| 1 | 2 |';
     const importing = addFilesToDraft(input, [file]);
     expect(hasPendingFileImports(input)).toBe(true);
@@ -125,7 +130,7 @@ it('imports DOCX via a worker, previews literal text without executing markup, a
     await settle();
     expect(hasPendingFileImports(input)).toBe(false);
     expect(input.textContent).toBe('');
-    expect(editor.getDraftSnapshot().textFiles[0]).toMatchObject({ name: 'report.DOCX', text });
+    expect(editor.getDraftSnapshot().textFiles[0]).toMatchObject({ name: expectedName, text });
     const message = composeDraftMessage(editor.getDraftSnapshot());
     expect(splitTextFileMessage(structuredClone(message)).files[0].text).toBe(text);
     expect(message.content).toContain(text);
@@ -137,7 +142,7 @@ it('imports DOCX via a worker, previews literal text without executing markup, a
     expect(dialog.querySelector('p')).toBeNull();
     vi.stubGlobal('URL', class extends URL { static createObjectURL = vi.fn(() => 'blob:test'); static revokeObjectURL = vi.fn(); });
     const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
-        expect(this.download).toBe('report.DOCX.md');
+        expect(this.download).toBe(expectedName + '.md');
     });
     await act(async () => dialog.querySelector(':scope > button').click());
     expect(clicked).toHaveBeenCalledOnce();
@@ -290,7 +295,7 @@ it('does not retain external URLs or markup as original PDF data', () => {
     }
 });
 
-it.each(['more.pdf', 'more.docx', 'more.txt'])('keeps full text when adding %s beyond the previous single-file and combined character limits', async (name) => {
+it.each(['more.pdf', 'more.docx', 'more.pptx', 'more.txt'])('keeps full text when adding %s beyond the previous single-file and combined character limits', async (name) => {
     const workers = mockWorker();
     const existing = [
         { name: 'existing.pdf', text: 'Existing PDF text '.repeat(12_000), size: 100 },
@@ -302,7 +307,7 @@ it.each(['more.pdf', 'more.docx', 'more.txt'])('keeps full text when adding %s b
     const importing = addFilesToDraft(input, [new File([added], name)]);
     await act(async () => {
         if (name.endsWith('.pdf')) workers[0].onmessage({ data: { type: 'cerebr:pdf-result', text: added } });
-        if (name.endsWith('.docx')) workers[0].onmessage({ data: { text: added } });
+        if (/\.(docx|pptx)$/.test(name)) workers[0].onmessage({ data: { text: added } });
         await importing;
     });
     const snapshot = editor.getDraftSnapshot();

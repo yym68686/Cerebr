@@ -1,7 +1,8 @@
 import mammoth from 'mammoth';
 import { parseDocument } from 'htmlparser2';
-import { Unzip, UnzipInflate, unzipSync, zipSync } from 'fflate';
+import { zipSync } from 'fflate';
 import { DOCX_MAX_BYTES } from './docx-limits.js';
+import { readOfficeParts } from './office-archive.js';
 
 const fail = (code) => {
     throw new Error(code);
@@ -11,66 +12,10 @@ const MAX_XML_BYTES = 32 * 1024 * 1024;
 // Read only bounded XML parts, never embedded media or external resources. Repack
 // them so Mammoth cannot decompress entries that bypass our size checks.
 function textOnlyArchive(buffer) {
-    const bytes = new Uint8Array(buffer);
-    if (bytes.length > DOCX_MAX_BYTES) fail('docx_too_large');
-    if (bytes.length < 22 || new DataView(buffer).getUint32(0, true) !== 0x04034b50) fail('docx_invalid');
-    let count = 0,
-        total = 0;
-    const seen = new Set(),
-        expected = new Map();
-    unzipSync(bytes, {
-        filter: (entry) => {
-            if (++count > 2048 || seen.has(entry.name)) fail('docx_too_complex');
-            seen.add(entry.name);
-            if (!/\.(xml|rels)$/i.test(entry.name)) return false;
-            if (
-                entry.name.startsWith('/') ||
-                entry.name.includes('\\') ||
-                entry.name.split('/').includes('..')
-            )
-                fail('docx_invalid');
-            total += entry.originalSize;
-            if (!Number.isSafeInteger(total) || total > MAX_XML_BYTES || entry.size > DOCX_MAX_BYTES)
-                fail('docx_too_complex');
-            expected.set(entry.name, entry.originalSize);
-            return false;
-        },
+    const entries = readOfficeParts(buffer, (name) => /\.(xml|rels)$/i.test(name), {
+        format: 'docx', maxBytes: DOCX_MAX_BYTES, maxExpanded: MAX_XML_BYTES,
     });
-    if (!expected.has('[Content_Types].xml') || !expected.has('word/document.xml')) fail('docx_invalid');
-    // Stream small compressed chunks so a forged ZIP size cannot cause an
-    // unbounded allocation or silently truncate an inflated XML part.
-    const entries = Object.create(null),
-        localNames = new Set();
-    let expanded = 0;
-    const unzip = new Unzip((file) => {
-        if (localNames.has(file.name) || localNames.size >= 2048) fail('docx_invalid');
-        localNames.add(file.name);
-        if (!expected.has(file.name)) return;
-        const parts = [];
-        let length = 0;
-        file.ondata = (error, data, final) => {
-            if (error) throw error;
-            length += data.length;
-            expanded += data.length;
-            if (expanded > MAX_XML_BYTES || length > expected.get(file.name)) fail('docx_too_complex');
-            parts.push(data);
-            if (final) {
-                if (length !== expected.get(file.name)) fail('docx_invalid');
-                const content = new Uint8Array(length);
-                let offset = 0;
-                for (const part of parts) {
-                    content.set(part, offset);
-                    offset += part.length;
-                }
-                entries[file.name] = content;
-            }
-        };
-        file.start();
-    });
-    unzip.register(UnzipInflate);
-    for (let offset = 0; offset < bytes.length; offset += 4096)
-        unzip.push(bytes.subarray(offset, offset + 4096), offset + 4096 >= bytes.length);
-    if (Object.keys(entries).length !== expected.size) fail('docx_invalid');
+    if (!entries['[Content_Types].xml'] || !entries['word/document.xml']) fail('docx_invalid');
     return zipSync(entries, { level: 0 }).buffer;
 }
 
