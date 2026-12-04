@@ -29,9 +29,9 @@ body { --cerebr-navigation-width: 0px; }
 .navigation-chat-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--cerebr-surface-border) transparent; overscroll-behavior: contain; padding-top: 5px; }
 .navigation-item { position: relative; display: flex; align-items: stretch; gap: 0; min-height: 34px; border-radius: 7px; cursor: pointer; }
 .navigation-item.is-active { background: var(--cerebr-hover-bg-color); }
-#chat-navigation .navigation-item-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 8px 38px 8px 8px; font-size: var(--cerebr-fs-13); line-height: 20px; text-align: left; border-radius: 7px; color: var(--cerebr-text-color-secondary); }
+#chat-navigation .navigation-item-label { --navigation-label-line-height: 20px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 8px 38px 8px 8px; font-size: var(--cerebr-fs-13); line-height: var(--navigation-label-line-height); text-align: left; border-radius: 7px; color: var(--cerebr-text-color-secondary); }
 #chat-navigation .is-active .navigation-item-label, #chat-navigation .navigation-item-label:hover { color: var(--cerebr-text-color); }
-.navigation-item-label > span:first-of-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.navigation-item-title { min-width: 0; max-height: var(--navigation-label-line-height); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .navigation-item-label .navigation-count { margin-left: auto; font-size: var(--cerebr-fs-12); color: var(--cerebr-text-color-secondary); }
 .navigation-item-label[aria-expanded="false"] > svg:first-child { transform: rotate(-90deg); }
 .navigation-item-label[aria-expanded] > svg:first-child { width: 12px; }

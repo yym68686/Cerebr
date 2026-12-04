@@ -126,6 +126,22 @@ function mockHoverLayout() {
         },
     };
 }
+
+it('keeps saved multiline titles as plain text outside MathJax without changing the stored title', async () => {
+    const title = '评价一下这个观点：' + '标题'.repeat(300) + '\n\n$$P=\\frac{1}{52!}$$\n\n最后一段';
+    data.chats[1].title = title;
+    await render();
+
+    const label = host.querySelector('[data-chat-id="b"] .navigation-item-label');
+    const text = label.querySelector('.navigation-item-title.mathjax_ignore');
+    expect(text.textContent).toBe(title);
+    expect(text.childElementCount).toBe(0);
+    expect(label.title).toBe(title);
+    expect(data.chats[1].title).toBe(title);
+    await click('[data-chat-id="b"] .navigation-item-label');
+    expect(session.switchChat).toHaveBeenCalledWith('b');
+});
+
 it('updates the hovered chat during scrolling even when the mouse stays still', async () => {
     await render();
     const hover = mockHoverLayout();
@@ -171,7 +187,11 @@ it('keeps keyboard focus highlighting and does not create hover from touch scrol
     await tick();
     expect(hover.list.querySelector('.navigation-glide-highlight')).toBeNull();
     expect(hover.hitTest).not.toHaveBeenCalled();
-    await act(async () => hover.rows[1].querySelector('button').focus());
+    await act(async () => {
+        // jsdom does not move focus on Tab, but tracks input modality for :focus-visible.
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+        hover.rows[1].querySelector('button').focus();
+    });
     expect(hover.list.querySelector('.navigation-glide-highlight').style.transform).toBe('translateY(40px)');
 });
 it('keeps the selected chat separate and never restores mouse hover to a focused row after leaving', async () => {

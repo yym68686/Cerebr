@@ -767,7 +767,8 @@ export function ChatNavigation({ wide, open, session, onClose, onNavigate }) {
                                                     <Icon name="folder" />
                                                 </>
                                             )}
-                                            <span>{label}</span>
+                                            {/* MathJax's startup pass scans the document, not just messages. */}
+                                            <span className="navigation-item-title mathjax_ignore">{label}</span>
                                             {!isChat && (
                                                 <span className="navigation-count">{entry.count}</span>
                                             )}
