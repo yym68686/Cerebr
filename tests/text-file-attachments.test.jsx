@@ -13,6 +13,7 @@ import { serializeDraftSnapshot } from '../src/runtime/input/draft-snapshot.js';
 import { hasPendingFileImports } from '../src/runtime/input/file-import-state.js';
 import { DOCX_MIME } from '../src/runtime/input/docx-limits.js';
 import { PPTX_MIME } from '../src/runtime/input/pptx-limits.js';
+import { EPUB_MIME } from '../src/runtime/input/epub-limits.js';
 import { uiStore } from '../src/app/state/ui-store.js';
 let host, root, input, editor;
 beforeEach(async () => {
@@ -118,6 +119,8 @@ it.each([
     ['report.DOCX', DOCX_MIME, 'report.DOCX'],
     ['Slides.PPTX', '', 'Slides.PPTX'],
     ['Slides', PPTX_MIME, 'Slides.pptx'],
+    ['Book.EPUB', '', 'Book.EPUB'],
+    ['Book', EPUB_MIME, 'Book.epub'],
 ])('imports %s via a worker, previews literal text without executing markup, and downloads Markdown', async (name, type, expectedName) => {
     const workers = mockWorker();
     const file = new File(['zip'], name, { type });
@@ -295,7 +298,7 @@ it('does not retain external URLs or markup as original PDF data', () => {
     }
 });
 
-it.each(['more.pdf', 'more.docx', 'more.pptx', 'more.txt'])('keeps full text when adding %s beyond the previous single-file and combined character limits', async (name) => {
+it.each(['more.pdf', 'more.docx', 'more.pptx', 'more.epub', 'more.txt'])('keeps full text when adding %s beyond the previous single-file and combined character limits', async (name) => {
     const workers = mockWorker();
     const existing = [
         { name: 'existing.pdf', text: 'Existing PDF text '.repeat(12_000), size: 100 },
@@ -307,7 +310,7 @@ it.each(['more.pdf', 'more.docx', 'more.pptx', 'more.txt'])('keeps full text whe
     const importing = addFilesToDraft(input, [new File([added], name)]);
     await act(async () => {
         if (name.endsWith('.pdf')) workers[0].onmessage({ data: { type: 'cerebr:pdf-result', text: added } });
-        if (/\.(docx|pptx)$/.test(name)) workers[0].onmessage({ data: { text: added } });
+        if (/\.(docx|pptx|epub)$/.test(name)) workers[0].onmessage({ data: { text: added } });
         await importing;
     });
     const snapshot = editor.getDraftSnapshot();

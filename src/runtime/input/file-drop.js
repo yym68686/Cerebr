@@ -10,6 +10,8 @@ import { readPdf } from './pdf-reader.js';
 import { isPdf } from './pdf-limits.js';
 import { readPptx } from './pptx-reader.js';
 import { isPptx } from './pptx-limits.js';
+import { readEpub } from './epub-reader.js';
+import { isEpub } from './epub-limits.js';
 import { beginFileImport } from './file-import-state.js';
 
 const PAGE_IMAGE = 'application/x-cerebr-page-image';
@@ -58,10 +60,12 @@ export async function addFilesToDraft(messageInput, files, uiConfig = {}) {
             const docx = isDocx(file);
             const pptx = isPptx(file);
             const pdf = isPdf(file);
+            const epub = isEpub(file);
             let text;
             let originalPdf;
             if (docx) text = await readDocx(file, { signal: task.signal });
             else if (pptx) text = await readPptx(file, { signal: task.signal });
+            else if (epub) text = await readEpub(file, { signal: task.signal });
             else if (pdf) {
                 text = await readPdf(file, { signal: task.signal });
                 if (!current() || task.signal.aborted) continue;
@@ -72,7 +76,7 @@ export async function addFilesToDraft(messageInput, files, uiConfig = {}) {
                 text = await readFile(file, task.signal);
             } else throw new Error(t('drop_unsupported'));
             if (!current() || task.signal.aborted) continue;
-            const extension = docx ? '.docx' : pptx ? '.pptx' : pdf ? '.pdf' : '';
+            const extension = docx ? '.docx' : pptx ? '.pptx' : epub ? '.epub' : pdf ? '.pdf' : '';
             addDraftFile(messageInput, {
                 name: file.name.toLowerCase().endsWith(extension) ? file.name : file.name + extension,
                 text,

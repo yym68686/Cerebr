@@ -6,9 +6,10 @@ import { setDraftFiles } from '../../runtime/input/draft-files.js';
 import { isDocx } from '../../runtime/input/docx-limits.js';
 import { isPdf } from '../../runtime/input/pdf-limits.js';
 import { isPptx } from '../../runtime/input/pptx-limits.js';
+import { isEpub } from '../../runtime/input/epub-limits.js';
 import { openPdf } from '../state/pdf-preview.js';
 
-const isMarkdownDocument = (file) => isDocx(file) || isPptx(file);
+const isMarkdownDocument = (file) => isDocx(file) || isPptx(file) || isEpub(file);
 const isDocument = (file) => isMarkdownDocument(file) || isPdf(file);
 
 function download(file) {
