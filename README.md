@@ -62,6 +62,7 @@ Born from a need for a clean, efficient browser AI assistant, Cerebr stands out 
    - Input questions and send
    - Support image upload for visual Q&A
    - Drag in TXT, DOCX, PDF, PPTX, or EPUB files, or choose them from the attachment menu. PPTX and EPUB text is extracted locally in slide or chapter order and can be previewed before sending.
+   - Ask questions about XLSX, CSV, and TSV with sheet/cell or row references; Markdown and offline HTML with headings, tables, and code blocks; or SRT, WebVTT, and ASS subtitles with timestamps.
 
 3. 📚 **Webpage/PDF Q&A**
    - Enable webpage Q&A switch

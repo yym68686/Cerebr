@@ -19,6 +19,7 @@ import { preferencesStore } from './state/preferences.js';
 import { setPlaceholderRestoreResolver } from '../runtime/input/native-editor.js';
 import { PPTX_MIME } from '../runtime/input/pptx-limits.js';
 import { EPUB_MIME } from '../runtime/input/epub-limits.js';
+import { extraAttachmentAccept } from '../runtime/input/extra-attachment-formats.js';
 import { ApiSettings } from './components/ApiSettings.jsx';
 import { Preferences } from './components/Preferences.jsx';
 import { ChatNavigation } from './components/ChatNavigation.jsx';
@@ -381,7 +382,7 @@ export function App({ localPdf }) {
                 <input
                     ref={imagePickerRef}
                     type="file"
-                    accept={`image/*,.txt,text/plain,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf,.pptx,${PPTX_MIME},.epub,${EPUB_MIME}`}
+                    accept={`image/*,.txt,text/plain,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.pdf,application/pdf,.pptx,${PPTX_MIME},.epub,${EPUB_MIME},${extraAttachmentAccept}`}
                     multiple
                     hidden
                     onChange={(event) => {

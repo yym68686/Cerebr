@@ -7,16 +7,23 @@ import { isDocx } from '../../runtime/input/docx-limits.js';
 import { isPdf } from '../../runtime/input/pdf-limits.js';
 import { isPptx } from '../../runtime/input/pptx-limits.js';
 import { isEpub } from '../../runtime/input/epub-limits.js';
+import { extraAttachmentFormat } from '../../runtime/input/extra-attachment-formats.js';
 import { openPdf } from '../state/pdf-preview.js';
 
-const isMarkdownDocument = (file) => isDocx(file) || isPptx(file) || isEpub(file);
-const isDocument = (file) => isMarkdownDocument(file) || isPdf(file);
+const isMarkdownDocument = (file) =>
+    isDocx(file) || isPptx(file) || isEpub(file) || ['html', 'htm'].includes(extraAttachmentFormat(file));
+const isDocument = (file) => isMarkdownDocument(file) || isPdf(file) || !!extraAttachmentFormat(file);
+const downloadSuffix = (file) => {
+    if (isMarkdownDocument(file)) return '.md';
+    const format = extraAttachmentFormat(file);
+    return isPdf(file) || (format && format !== 'md' && format !== 'markdown') ? '.txt' : '';
+};
 
 function download(file) {
     const url = URL.createObjectURL(new Blob([file.text], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = isMarkdownDocument(file) ? `${file.name}.md` : isPdf(file) ? `${file.name}.txt` : file.name;
+    link.download = file.name + downloadSuffix(file);
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
@@ -55,7 +62,7 @@ function DocumentPreview({ file, onClose }) {
             </header>
             <pre tabIndex={0}>{file.text}</pre>
             <button type="button" onClick={() => download(file)}>
-                {t(isPdf(file) ? 'pdf_download_text' : 'docx_download_text')}
+                {t({ '.txt': 'pdf_download_text', '.md': 'docx_download_text' }[downloadSuffix(file)] || 'attachment_download')}
             </button>
         </dialog>,
         document.body

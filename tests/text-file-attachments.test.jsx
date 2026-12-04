@@ -121,6 +121,8 @@ it.each([
     ['Slides', PPTX_MIME, 'Slides.pptx'],
     ['Book.EPUB', '', 'Book.EPUB'],
     ['Book', EPUB_MIME, 'Book.epub'],
+    ['Local.HTML', 'text/plain', 'Local.HTML'],
+    ['Local', 'text/html', 'Local.html'],
 ])('imports %s via a worker, previews literal text without executing markup, and downloads Markdown', async (name, type, expectedName) => {
     const workers = mockWorker();
     const file = new File(['zip'], name, { type });
@@ -151,6 +153,35 @@ it.each([
     expect(clicked).toHaveBeenCalledOnce();
     await act(async () => dialog.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',bubbles:true,cancelable:true})));
     expect(document.querySelector('dialog')).toBeNull();
+});
+
+it.each([
+    ['Report', 'text/csv', 'Report.csv', '.txt'],
+    ['Book.XLSX', '', 'Book.XLSX', '.txt'],
+    ['Notes.md', '', 'Notes.md', ''],
+    ['Transcript.vtt', '', 'Transcript.vtt', '.txt'],
+])('previews and downloads the extracted attachment %s without changing the question', async (name, type, expected, suffix) => {
+    const workers = mockWorker();
+    editor.setDraft('Check this');
+    await settle();
+    const importing = addFilesToDraft(input, [new File(['data'], name, { type })]);
+    await settle();
+    await act(async () => {
+        workers[0].onmessage({ data: { text: 'Imported content' } });
+        await importing;
+    });
+    await settle();
+    expect(editor.getDraft()).toBe('Check this');
+    await act(async () => host.querySelector('.text-file-label').click());
+    const dialog = document.querySelector('dialog');
+    expect(dialog.getAttribute('aria-label')).toBe(expected);
+    expect(dialog.querySelector('pre').textContent).toBe('Imported content');
+    vi.stubGlobal('URL', class extends URL { static createObjectURL = vi.fn(() => 'blob:test'); static revokeObjectURL = vi.fn(); });
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () {
+        expect(this.download).toBe(expected + suffix);
+    });
+    await act(async () => dialog.querySelector(':scope > button').click());
+    expect(clicked).toHaveBeenCalledOnce();
 });
 
 it('shows all queued files while reading, allows typing, and cancels individual imports', async () => {

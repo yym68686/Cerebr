@@ -505,7 +505,7 @@ describe('React chat session pipeline', () => {
     expect(phase).toHaveBeenLastCalledWith('idle', 'a');
  });
 
-it.each(['notes.txt', 'report.docx', 'slides.pptx', 'book.epub'])('includes complete %s attachments in requests and persists compact file metadata', async (name) => {
+it.each(['notes.txt', 'report.docx', 'slides.pptx', 'book.epub', 'report.xlsx', 'data.csv', 'data.tsv', 'notes.md', 'page.html', 'meeting.srt', 'captions.vtt', 'interview.ass'])('includes complete %s attachments in requests and persists compact file metadata', async (name) => {
     const {pipeline,chat,editor}=setup();
     editor.getDraftSnapshot=()=>({text:'Summarize',imageTags:[],textFiles:[{id:'f',name,text:'Full file body',size:14}],empty:false});
     callAPI.mockReset().mockResolvedValue({controller:new AbortController(),processStream:async()=>({content:'Summary'})});

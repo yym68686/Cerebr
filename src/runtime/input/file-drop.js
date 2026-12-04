@@ -12,6 +12,8 @@ import { readPptx } from './pptx-reader.js';
 import { isPptx } from './pptx-limits.js';
 import { readEpub } from './epub-reader.js';
 import { isEpub } from './epub-limits.js';
+import { extraAttachmentFormat } from './extra-attachment-formats.js';
+import { readExtraAttachment } from './extra-attachment-reader.js';
 import { beginFileImport } from './file-import-state.js';
 
 const PAGE_IMAGE = 'application/x-cerebr-page-image';
@@ -61,6 +63,7 @@ export async function addFilesToDraft(messageInput, files, uiConfig = {}) {
             const pptx = isPptx(file);
             const pdf = isPdf(file);
             const epub = isEpub(file);
+            const extra = extraAttachmentFormat(file);
             let text;
             let originalPdf;
             if (docx) text = await readDocx(file, { signal: task.signal });
@@ -71,12 +74,13 @@ export async function addFilesToDraft(messageInput, files, uiConfig = {}) {
                 if (!current() || task.signal.aborted) continue;
                 originalPdf = await readFile(file, task.signal, true);
             }
+            else if (extra) text = await readExtraAttachment(file, extra, task.signal);
             else if (/\.txt$/i.test(file.name) || file.type === 'text/plain') {
                 if (file.size > 10 * 1024 * 1024) throw new Error(t('drop_text_too_large'));
                 text = await readFile(file, task.signal);
             } else throw new Error(t('drop_unsupported'));
             if (!current() || task.signal.aborted) continue;
-            const extension = docx ? '.docx' : pptx ? '.pptx' : epub ? '.epub' : pdf ? '.pdf' : '';
+            const extension = docx ? '.docx' : pptx ? '.pptx' : epub ? '.epub' : pdf ? '.pdf' : extra ? '.' + extra : '';
             addDraftFile(messageInput, {
                 name: file.name.toLowerCase().endsWith(extension) ? file.name : file.name + extension,
                 text,
