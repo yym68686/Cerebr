@@ -20,6 +20,7 @@ import { createChatError } from './chat-errors.js';
  * @property {string} title - 网页标题
  * @property {string} url - 网页URL
  * @property {string} content - 网页内容
+ * @property {boolean} [isCurrent] - 是否为当前网页
  */
 
 /**
@@ -35,9 +36,34 @@ import { createChatError } from './chat-errors.js';
  * @property {Array<Message>} messages - 消息历史
  * @property {APIConfig} apiConfig - API配置
  * @property {string} userLanguage - 用户语言
- * @property {WebpageInfo} [webpageInfo] - 网页信息（可选）
+ * @property {{pages: WebpageInfo[]}} [webpageInfo] - 网页信息（可选）
  * @property {Array<{pluginId: string, placement: string, content: string}>} [promptFragments] - 插件注入的提示片段
  */
+
+function attachWebpages(messages, webpageInfo) {
+    if (!Array.isArray(webpageInfo?.pages)) return;
+    const pages = webpageInfo.pages
+        .filter((page) => typeof page?.content === 'string' && page.content.trim())
+        .map(({ title, url, content, isCurrent }) => ({ title, url, content, isCurrent: !!isCurrent }));
+    if (!pages.length) return;
+    const index = messages.findLastIndex((message) => message.role === 'user');
+    if (index < 0) return;
+
+    // Page bodies are user-provided reference data, not system instructions.
+    // Add them after message normalization so Markdown in a page cannot turn
+    // into an image attachment. JSON keeps page text inside the source data.
+    const prefix = `${t('webpage_attachment_intro')}\n${JSON.stringify(pages, null, 2)}\n\n${t('webpage_attachment_question')}:\n`;
+    const message = messages[index];
+    const content = message.content;
+    if (Array.isArray(content)) {
+        const [first, ...rest] = content;
+        message.content = first?.type === 'text'
+            ? [{ ...first, text: prefix + (first.text || '') }, ...rest]
+            : [{ type: 'text', text: prefix }, ...content];
+    } else {
+        message.content = prefix + (content ?? '');
+    }
+}
 
 /**
  * 调用API发送消息并处理响应
@@ -86,21 +112,6 @@ export async function callAPI({
         systemPrompt = `${systemPrompt}${systemPrompt ? '\n\n' : ''}${appendPromptFragments.join('\n\n')}`;
     }
 
-    const systemMessage = {
-        role: "system",
-        content: `${systemPrompt}${
-            (webpageInfo && webpageInfo.pages) ?
-            webpageInfo.pages.map(page => {
-                const prefix = page.isCurrent ? t('webpage_prefix_current') : t('webpage_prefix_other');
-                const titleLabel = t('webpage_title_label');
-                const urlLabel = t('webpage_url_label');
-                const contentLabel = t('webpage_content_label');
-                return `\n${prefix}:\n${titleLabel}: ${page.title}\n${urlLabel}: ${page.url}\n${contentLabel}: ${page.content}`;
-            }).join('\n\n---\n') :
-            ''
-        }`
-    };
-
     // 确保消息数组中有系统消息
     // 删除消息列表中的reasoning_content字段
     const processedMessages = messages
@@ -110,9 +121,10 @@ export async function callAPI({
         }))
         .filter((msg) => msg?.role && typeof msg?.content !== 'undefined');
 
-    if (systemMessage.content.trim() && (processedMessages.length === 0 || processedMessages[0].role !== "system")) {
-        processedMessages.unshift(systemMessage);
+    if (systemPrompt.trim() && processedMessages[0]?.role !== 'system') {
+        processedMessages.unshift({ role: 'system', content: systemPrompt });
     }
+    attachWebpages(processedMessages, webpageInfo);
 
     // 注意：为了支持“首 token 前”也能立即停止更新，我们需要尽早把 controller 暴露出去。
     // 因此 fetch 的执行被延后到 processStream 内部。

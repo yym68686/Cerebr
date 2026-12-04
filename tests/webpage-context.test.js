@@ -144,7 +144,8 @@ describe('Bilibili subtitles in persistent webpage context', () => {
         const { processStream } = await callAPI({ apiConfig: { baseUrl: 'https://model.test/v1', apiKey: 'test-only', modelName: 'test' },
             messages: [{ role: 'user', content: '总结视频' }], webpageInfo });
         await processStream();
-        expect(request.messages.find((message) => message.role === 'system').content).toContain(subtitle.text);
+        expect(request.messages.at(-1)).toMatchObject({ role: 'user' });
+        expect(request.messages.at(-1).content).toContain(subtitle.text.replaceAll('\n', '\\n'));
     });
 
     it('retains subtitles on the standalone web app after closing the tab for over 30 days', async () => {
@@ -314,11 +315,12 @@ describe('selected PDF context', () => {
             webpageInfo,
         });
         await processStream();
-        const system = request.messages.find((m) => m.role === 'system').content;
+        expect(request.messages.at(-1)).toMatchObject({ role: 'user' });
+        const user = request.messages.at(-1).content;
         for (const paper of papers) {
-            expect(system).toContain(paper.title);
-            expect(system).toContain(paper.url);
-            expect(system).toContain(textById[paper.id]);
+            expect(user).toContain(paper.title);
+            expect(user).toContain(paper.url);
+            expect(user).toContain(textById[paper.id]);
         }
     });
 

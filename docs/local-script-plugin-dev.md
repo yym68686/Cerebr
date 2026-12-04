@@ -169,6 +169,7 @@ Shell plugins can implement:
   - 宿主先读取全部已选网页/PDF，再触发此钩子。若其中一个页面读取失败，本次发送会保留草稿并显示失败页面，不会把不完整的网页上下文传给后续请求钩子或模型；未勾选任何页面时仍可正常聊天。
 - `onBuildPrompt`
 - `onRequest`
+  - 网页/PDF 正文作为本轮 `user` 消息的参考资料进入 `requestBody.messages`，不写入 `system` 或聊天历史。插件需要读取结构化网页数据时，应使用钩子上下文的 `context.request.webpageInfo.pages`，不要解析消息文本。
 - `onResponse`
 - `onRequestError`
 - `onStreamChunk`
