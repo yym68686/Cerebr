@@ -1,6 +1,6 @@
 {
   "name": "cerebr",
-  "version": "2.6.66",
+  "version": "2.6.67",
   "private": true,
   "type": "module",
   "engines": {
