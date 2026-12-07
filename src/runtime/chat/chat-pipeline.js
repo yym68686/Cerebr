@@ -4,6 +4,7 @@ import { showToast } from '../../utils/ui.js';
 import { t } from '../../utils/i18n.js';
 import { createChatError, isAbortError, normalizeChatError } from './chat-errors.js';
 import { updateTitleForQuestion } from '../../domain/chat/chat-title.js';
+import { completedSearchRounds, MAX_SEARCH_ROUNDS, searchCalls, searchWeb, webSearchUrl } from './web-search.js';
 
 function cloneMessage(message) {
     if (!message || typeof message !== 'object') return message;
@@ -169,7 +170,36 @@ function createConversationPipeline({
         webpageInfo,
         promptBaseContext,
         maxAttempts = 20,
+        resumeSearchRounds = [],
     }) => {
+        const searchUrl = webSearchUrl(apiConfig);
+        let searchRounds = searchUrl ? resumeSearchRounds : [];
+        const recordSearchRounds = () => {
+            const chat = chatManager.chats.get(chatId);
+            if (!chat) return;
+            const assistant = {
+                role: 'assistant',
+                updating: true,
+                searchModel: apiConfig.modelName,
+                searchRounds,
+                searchContinuationPending: true,
+                content: '',
+                reasoning_content: '',
+            };
+            if (chat.messages.at(-1)?.role === 'assistant') {
+                chat.messages[chat.messages.length - 1] = assistant;
+            } else {
+                chat.messages.push(assistant);
+            }
+            chatManager.markChatDirty(chatId);
+            persistChat();
+            onPhase('replying', chatId);
+        };
+        const clearAttempt = async () => {
+            if (searchRounds.length) recordSearchRounds();
+            else await removeLastAssistantMessage(chatId);
+        };
+        if (searchRounds.length) recordSearchRounds();
         let attempt = 0;
         let effectiveMaxAttempts = normalizeRetryLimit(maxAttempts, 20);
 
@@ -233,6 +263,8 @@ function createConversationPipeline({
                 {
                     detectMisfiledThinkSilently: true,
                     lifecycle: requestLifecycle,
+                    searchRounds,
+                    allowWebSearch: searchRounds.length < MAX_SEARCH_ROUNDS,
                 }
             );
             currentController = controller;
@@ -251,10 +283,46 @@ function createConversationPipeline({
 
             try {
                 const result = await processStream();
-                if (!result) {
+                if (!result || controller.signal.aborted) {
                     return result;
                 }
 
+                if (result.tool_calls?.length) {
+                    if (!searchUrl || searchRounds.length >= MAX_SEARCH_ROUNDS) {
+                        throw createChatError('UNSUPPORTED_TOOL_CALL', t('chat_search_invalid'));
+                    }
+                    let searches = searchCalls(result.tool_calls);
+                    const priorRounds = searchRounds;
+                    const publishSearches = () => {
+                        searchRounds = [...priorRounds, { content: result.content, searches }];
+                        recordSearchRounds();
+                    };
+                    publishSearches();
+                    for (let i = 0; i < searches.length; i += 1) {
+                        if (controller.signal.aborted) break;
+                        const search = searches[i];
+                        let updated;
+                        try {
+                            const result = await searchWeb(searchUrl, apiConfig.apiKey, search.query, controller.signal);
+                            updated = { ...search, result, status: 'completed' };
+                        } catch (error) {
+                            if (controller.signal.aborted) break;
+                            updated = { ...search, status: 'failed' };
+                        }
+                        if (controller.signal.aborted) break;
+                        searches = searches.map((item, index) => index === i ? updated : item);
+                        publishSearches();
+                    }
+                    if (controller.signal.aborted) {
+                        searches = searches.map(search => search.status === 'searching'
+                            ? { ...search, status: 'cancelled' } : search);
+                        publishSearches();
+                        return;
+                    }
+                    attempt = 0;
+                    effectiveMaxAttempts = normalizeRetryLimit(maxAttempts, 20);
+                    continue;
+                }
                 const resolvedContent = String(result.content || '').trim();
                 const resolvedReasoning = String(result.reasoning_content || '').trim();
 
@@ -274,7 +342,7 @@ function createConversationPipeline({
 
                     if (resolution.shouldRetry && attempt < resolution.maxAttempts) {
                         effectiveMaxAttempts = resolution.maxAttempts;
-                        await removeLastAssistantMessage(chatId);
+                        await clearAttempt();
                         continue;
                     }
 
@@ -282,10 +350,18 @@ function createConversationPipeline({
                 }
 
                 if (!resolvedContent && !resolvedReasoning) {
+                    if (searchRounds.length) {
+                        throw createChatError('EMPTY_SEARCH_CONTINUATION', t('chat_search_empty_answer'));
+                    }
                     showToast(t('toast_empty_response'), { type: 'info', durationMs: 2200 });
                     return result;
                 }
 
+                const assistant = chatManager.chats.get(chatId)?.messages.at(-1);
+                if (searchRounds.length && assistant?.role === 'assistant') {
+                    assistant.searchContinuationPending = false;
+                    chatManager.markChatDirty(chatId);
+                }
                 await pluginRuntime?.handleAfterResponse?.(result, {
                     ...requestContext,
                     apiParams,
@@ -306,7 +382,7 @@ function createConversationPipeline({
                 }
                 if (resolution.shouldRetry && attempt < resolution.maxAttempts) {
                     effectiveMaxAttempts = resolution.maxAttempts;
-                    await removeLastAssistantMessage(chatId);
+                    await clearAttempt();
                     continue;
                 }
 
@@ -341,11 +417,16 @@ function createConversationPipeline({
         let submitted = false;
         try {
             let messages = cloneMessages(chat.messages);
+            let resumeSearchRounds = [];
             if (mode === 'regenerate') {
                 let index = Number(messageIndex);
                 if (!Number.isInteger(index) || index < 0 || index >= messages.length) return false;
                 if (messages[index].seedLocaleBound) return false;
                 if (messages[index].role === 'assistant') index -= 1;
+                const previous = messages[index + 1];
+                if (previous?.searchContinuationPending && previous.searchModel === config.modelName) {
+                    resumeSearchRounds = completedSearchRounds(previous.searchRounds);
+                }
                 if (messages[index]?.role !== 'user') return false;
                 messages = messages.slice(0, index + 1);
             }
@@ -406,7 +487,7 @@ function createConversationPipeline({
                 await onSubmitted(chat.id, { preserveDraft: !!directDraft || !!pendingSubmission, preserveReadingPosition });
                 payload.messages = [...payload.messages, userMessage];
             } else {
-                chat.messages = messages;
+                chat.messages = cloneMessages(messages);
                 chatManager.markChatDirty(chat.id);
                 persistChat();
             }
@@ -417,6 +498,7 @@ function createConversationPipeline({
                 messages: payload.messages,
                 userLanguage: payload.userLanguage,
                 webpageInfo: payload.webpageInfo,
+                resumeSearchRounds: payload.apiConfig.modelName === config.modelName ? resumeSearchRounds : [],
                 promptBaseContext: { trigger: mode === 'send' ? 'draft.submit' : 'message.regenerate' },
             });
             return true;

@@ -1,3 +1,4 @@
+import { safeSearchSource } from '../../runtime/chat/web-search.js';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
     ensureMarkdownReady,
@@ -93,9 +94,40 @@ const Markup = memo(function Markup({ text, className, originalText, updating = 
     }, [html, text, updating]);
     return <div className={className} data-original-text={originalText} ref={ref} />;
 });
+function SearchChips({ rounds }) {
+    if (!Array.isArray(rounds)) return null;
+    return (
+        <div className="chat-search-tools">
+            {rounds.flatMap((round, roundIndex) => (Array.isArray(round?.searches) ? round.searches : []).map((search, searchIndex) => {
+                if (!search) return null;
+                const entries = search.result?.sources;
+                const sources = (Array.isArray(entries) ? entries : []).map(safeSearchSource).filter(Boolean);
+                const label = search.status === 'completed'
+                    ? t(sources.length === 1 ? 'chat_search_source' : 'chat_search_sources', [sources.length])
+                    : t(search.status === 'searching' ? 'chat_search_running'
+                        : search.status === 'cancelled' ? 'chat_search_cancelled' : 'chat_search_failed');
+                return (
+                    <details key={`${roundIndex}-${searchIndex}`} className="chat-search-tool">
+                        <summary><span aria-live="polite">{label}</span></summary>
+                        <div className="chat-search-tool-detail">
+                            <p>{search.query}</p>
+                            {!!sources.length && <ul>
+                                {sources.map(source => <li key={source.url}>
+                                    <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
+                                </li>)}
+                            </ul>}
+                        </div>
+                    </details>
+                );
+            }))}
+        </div>
+    );
+}
+
 export const Message = memo(function Message({
     content,
     reasoning_content: reasoning,
+    searchRounds,
     role,
     updating,
     requestStartedAt,
@@ -186,12 +218,13 @@ export const Message = memo(function Message({
                     />
                 </ThinkingState>
             )}
-            {updating && !reasoning && !text.trim() && !images.length && role === 'assistant' ? (
+            {!!searchRounds?.length && <SearchChips rounds={searchRounds} />}
+            {updating && !searchRounds?.length && !reasoning && !text.trim() && !images.length && role === 'assistant' ? (
                 <div className="main-content">
                     <LoadingState startedAt={requestStartedAt} />
                 </div>
             ) : (
-                ((!images.length && !attached.files.length) || !!text.trim()) && (
+                ((!images.length && !attached.files.length && !searchRounds?.length) || !!text.trim()) && (
                     <Markup className="main-content" text={text} updating={updating} />
                 )
             )}

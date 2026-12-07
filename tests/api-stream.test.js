@@ -2,6 +2,11 @@
 import { createServer } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { callAPI } from '../src/runtime/chat/api-client.js';
+import { createChatPipeline } from '../src/runtime/chat/chat-pipeline.js';
+vi.mock('../src/utils/ui.js', async importOriginal => ({
+    ...await importOriginal(),
+    showToast: vi.fn(),
+}));
 let server, url, received;
 beforeAll(async () => {
     server = createServer(async (req, res) => {
@@ -25,6 +30,87 @@ beforeAll(async () => {
 afterAll(async () => {
     await new Promise((resolve) => server.close(resolve));
 });
+
+it('continues search tool calls and retries the answer with the original call IDs and sources', async () => {
+    const modelName = 'gemini-4-carbon';
+    const gateway = 'https://api.0-0.pro';
+    const chat = { id: 'search', title: '', messages: [] };
+    const chatManager = {
+        chats: new Map([[chat.id, chat]]),
+        getCurrentChat: () => chat,
+        addMessageToChat: async (_id, message) => chat.messages.push(message),
+        updateLastMessage: async (_id, message) => Object.assign(chat.messages.at(-1), message),
+        markChatDirty: vi.fn(),
+        saveChats: async () => {},
+        flushNow: async () => {},
+    };
+    const pipeline = createChatPipeline({
+        chatManager,
+        editor: {
+            getDraftSnapshot: () => ({ text: 'Find a recent primary source', empty: false, imageTags: [] }),
+            clear: vi.fn(),
+            focus: vi.fn(),
+        },
+        getSelectedApiConfig: () => ({ baseUrl: gateway, apiKey: 'test-only', modelName }),
+        getWebpageInfo: async () => null,
+        getUserLanguage: () => 'en',
+    });
+    const stream = (...choices) => new Response(
+        choices.map(choice => 'data: ' + JSON.stringify({ choices: [choice] }) + '\n\n').join('') + 'data: [DONE]\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } }
+    );
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(stream(
+            { delta: { tool_calls: [{ index: 0, id: 'opaque-signed-id', type: 'function',
+                function: { name: 'search_web', arguments: '{"query": ' } }] } },
+            { delta: { tool_calls: [{ index: 0, function: { arguments: '"NASA release"}' } }] } },
+            { delta: {}, finish_reason: 'tool_calls' }
+        ))
+        .mockResolvedValueOnce(Response.json({ candidates: [{
+            content: { parts: [{ thought: true, text: 'Hidden' }, { text: 'Official notice' }] },
+            grounding_metadata: { grounding_chunks: [
+                { web: { uri: 'https://www.nasa.gov/news/', title: 'NASA' } },
+                { web: { uri: 'javascript:alert(1)' } },
+            ] },
+        }] }))
+        .mockResolvedValueOnce(stream({ delta: {}, finish_reason: 'stop' }))
+        .mockResolvedValueOnce(stream({ delta: { content: 'Grounded answer' }, finish_reason: 'stop' }));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        expect(await pipeline.sendMessage()).toBe(false);
+        expect(chat.messages.at(-1)).toMatchObject({
+            role: 'assistant', searchContinuationPending: true,
+            searchRounds: [{ searches: [{ query: 'NASA release', status: 'completed' }] }],
+        });
+        expect(await pipeline.regenerateMessage(0)).toBe(true);
+        expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+            gateway + '/v1/chat/completions',
+            gateway + '/v1beta/models/gemini-4-carbon:generateContent?requireGrounding=true',
+            gateway + '/v1/chat/completions',
+            gateway + '/v1/chat/completions',
+        ]);
+        const [initial, search, continuation, retry] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+        expect(initial.tools[0].function.name).toBe('search_web');
+        expect(search.tools).toEqual([{ googleSearch: {} }]);
+        expect(search.contents[0].parts[0].text).toContain('NASA release');
+        expect(search.contents[0].parts[0].text).not.toContain('Find a recent primary source');
+        expect(retry).toEqual(continuation);
+        expect(retry.messages.at(-2)).toMatchObject({
+            role: 'assistant', tool_calls: [{
+                id: 'opaque-signed-id', function: { name: 'search_web', arguments: '{"query": "NASA release"}' },
+            }],
+        });
+        expect(retry.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'opaque-signed-id' });
+        expect(JSON.parse(retry.messages.at(-1).content)).toEqual({
+            query: 'NASA release', summary: 'Official notice', sources: [{ title: 'NASA', url: 'https://www.nasa.gov/news/' }],
+        });
+        expect(chat.messages.at(-1)).toMatchObject({ content: 'Grounded answer', searchContinuationPending: false });
+    } finally {
+        fetchMock.mockRestore();
+        errors.mockRestore();
+    }
+});
+
 describe('real HTTP streaming transport', () => {
     it('sends configured credentials/model and preserves fragmented Unicode and final frames', async () => {
         const manager = { updateLastMessage: vi.fn() },

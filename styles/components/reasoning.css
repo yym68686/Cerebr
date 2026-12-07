@@ -35,3 +35,32 @@
     .thinking-shimmer { animation: none; background: none; color: var(--cerebr-text-color-secondary); }
     .reasoning-content, .reasoning-toggle, .reasoning-chevron { transition: none; }
 }
+
+.chat-search-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.4rem;
+    margin-block: 0.45rem;
+}
+.chat-search-tool {
+    max-width: 100%;
+    min-width: 0;
+    color: var(--cerebr-text-color-secondary);
+    font-size: var(--cerebr-fs-13);
+    overflow-wrap: anywhere;
+}
+.chat-search-tool summary {
+    width: fit-content;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    border-radius: 999px;
+    cursor: pointer;
+}
+.chat-search-tool-detail {
+    padding-inline: 0.65rem;
+}
+.chat-search-tool-detail p,
+.chat-search-tool-detail ul {
+    margin-block: 0.45rem;
+}

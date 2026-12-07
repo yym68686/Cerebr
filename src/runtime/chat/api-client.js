@@ -13,6 +13,7 @@ import { normalizeMessageForChatCompletions } from '../../utils/message-content.
 import { modelSupportsReasoningEffort, normalizeReasoningEffort } from '../../utils/reasoning-effort.js';
 import { sortPromptFragments } from '../../plugin/core/prompt-fragment-utils.js';
 import { createChatError } from './chat-errors.js';
+import { searchHistory, WEB_SEARCH, webSearchUrl } from './web-search.js';
 
 /**
  * 网页信息接口
@@ -81,6 +82,7 @@ export async function callAPI({
     webpageInfo = null,
     promptFragments = [],
 }, chatManager, chatId, onMessageUpdate, options = {}) {
+    const { searchRounds = [], allowWebSearch = true } = options;
     const baseUrl = normalizeChatCompletionsUrl(apiConfig?.baseUrl);
     if (!baseUrl || !apiConfig?.apiKey) {
         throw new Error(t('error_api_config_incomplete'));
@@ -114,12 +116,17 @@ export async function callAPI({
 
     // 确保消息数组中有系统消息
     // 删除消息列表中的reasoning_content字段
-    const processedMessages = messages
-        .map((msg) => normalizeMessageForChatCompletions({
-            role: msg?.role,
-            content: msg?.content
-        }))
-        .filter((msg) => msg?.role && typeof msg?.content !== 'undefined');
+    const searchUrl = webSearchUrl(apiConfig);
+    const processedMessages = messages.flatMap(msg => {
+        const history = searchUrl && msg?.role === 'assistant' && msg.searchModel === apiConfig.modelName
+            ? searchHistory(msg.searchRounds)
+            : [];
+        const message = normalizeMessageForChatCompletions({ role: msg?.role, content: msg?.content });
+        return message?.role && message.content !== undefined && (message.content || !history.length)
+            ? [...history, message]
+            : history;
+    });
+    if (searchUrl) processedMessages.push(...searchHistory(searchRounds));
 
     if (systemPrompt.trim() && processedMessages[0]?.role !== 'system') {
         processedMessages.unshift({ role: 'system', content: systemPrompt });
@@ -137,6 +144,10 @@ export async function callAPI({
         messages: processedMessages,
         stream: true,
     };
+    if (searchUrl) {
+        requestBody.tools = [structuredClone(WEB_SEARCH)];
+        if (!allowWebSearch) requestBody.tool_choice = 'none';
+    }
     const reasoningEffort = normalizeReasoningEffort(apiConfig.advancedSettings?.reasoningEffort);
     if (modelSupportsReasoningEffort(modelName) && reasoningEffort !== 'off') {
         requestBody.reasoning = {
@@ -245,6 +256,15 @@ export async function callAPI({
             }
 
             let buffer = '';
+            const toolCalls = new Map();
+            const finish = (reason) => {
+                dispatchUpdate();
+                if (!toolCalls.size && reason !== 'tool_calls') return currentMessage;
+                if (reason !== 'tool_calls' || !toolCalls.size) {
+                    throw createChatError('INCOMPLETE_TOOL_CALL', t('chat_search_invalid'));
+                }
+                return { ...currentMessage, tool_calls: [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call) };
+            };
             let currentMessage = {
                 content: '',
                 reasoning_content: ''
@@ -327,14 +347,34 @@ export async function callAPI({
                     if (line.startsWith('data:')) {
                         const data = line.slice(5).trimStart();
                         if (data.trim() === '[DONE]') {
-                            dispatchUpdate();
-                            return currentMessage;
+                            return finish();
                         }
 
                         try {
-                            const choice = JSON.parse(data).choices?.[0];
+                            const payload = JSON.parse(data);
+                            if (payload?.error) {
+                                throw createChatError('UPSTREAM_STREAM_ERROR',
+                                    payload.error.message || t('error_response_unreadable'),
+                                    { status: payload.error.status_code });
+                            }
+                            const choice = payload?.choices?.[0];
                             const delta = choice?.delta;
                             let hasUpdate = false;
+                            for (const fragment of Array.isArray(delta?.tool_calls) ? delta.tool_calls : []) {
+                                const index = fragment?.index;
+                                if (!Number.isInteger(index) || index < 0 || index >= 32) {
+                                    throw createChatError('INVALID_TOOL_INDEX', t('chat_search_invalid'));
+                                }
+                                const call = toolCalls.get(index) || { id: '', type: 'function', function: { name: '', arguments: '' } };
+                                if (typeof fragment.id === 'string') call.id = fragment.id;
+                                if (typeof fragment.type === 'string') call.type = fragment.type;
+                                if (typeof fragment.function?.name === 'string') call.function.name += fragment.function.name;
+                                if (typeof fragment.function?.arguments === 'string') call.function.arguments += fragment.function.arguments;
+                                if (call.id.length > 1500000 || call.function.name.length > 128 || call.function.arguments.length > 65536) {
+                                    throw createChatError('INVALID_TOOL_CALL', t('chat_search_invalid'));
+                                }
+                                toolCalls.set(index, call);
+                            }
 
                             if (delta?.content) {
                                 currentMessage.content += delta.content;
@@ -388,18 +428,17 @@ export async function callAPI({
                                 }
                             }
                             if (choice?.finish_reason) {
-                                dispatchUpdate();
-                                return currentMessage;
+                                return finish(choice.finish_reason);
                             }
                         } catch (e) {
-                            if (e?.code === 'CEREBR_MISFILED_THINK_SILENTLY') {
+                            if (e?.name === 'CerebrChatError') {
                                 throw e;
                             }
                             console.error('解析数据时出错:', e);
                         }
                     }
                 }
-                if (done) { dispatchUpdate(); break; }
+                if (done) return finish();
             }
 
             return currentMessage;
