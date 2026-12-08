@@ -186,6 +186,8 @@
   "toast_no_math_found": { "message": "沒有找到可複製的公式" },
   "toast_handle_image_failed": { "message": "處理圖片失敗" },
   "chat_search_running": { "message": "正在搜尋網頁…" },
+  "chat_search_one_call": { "message": "1 次網頁搜尋" },
+  "chat_search_calls": { "message": "$1 次網頁搜尋" },
   "chat_search_source": { "message": "網頁搜尋 · 1 個來源" },
   "chat_search_sources": { "message": "網頁搜尋 · $1 個來源" },
   "chat_search_failed": { "message": "網頁搜尋失敗" },

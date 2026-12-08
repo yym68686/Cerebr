@@ -1,4 +1,4 @@
-# Beautiful UI Selection Actions
+# Beautiful UI components
 
 This is vendored source, not a visual recreation. Upstream is MIT licensed by
 Shane Levine; retain `LICENSE` when distributing these files.
@@ -16,7 +16,7 @@ that omits the example passage and simulated rewrite, real action/prompt
 callbacks, localised labels, IME handling, pending/keyboard accessibility, and
 viewport constraints. Cerebr's custom-prompt editor is separate from the pill.
 
-`SelectionSurface.jsx` compiles the original Tailwind foundation inside a shadow
+`BeautifulSurface.jsx` compiles the original Tailwind foundation inside a shadow
 root. It maps the existing theme, registers a locally bundled Inter font, and
 initialises Tailwind's own custom-property defaults because browsers do not
 register `@property` inside a shadow root. The spacing token is fixed to 4px so a
@@ -31,3 +31,13 @@ The selection watcher waits for a completed pointer gesture and a 160ms stable
 range before mounting the original bar. The host stays hidden until measured
 placement is ready, avoiding a first-frame reposition. Build output includes
 `selection-actions-NOTICES.txt` for the vendored source and its dependencies.
+
+## Tool Chips
+
+`ToolChips.tsx` is vendored from https://www.beautifului.dev/r/tool-chips.json
+(retrieved 2026-12-08, registry ETag `24473dcd4be06bfe8a48641c732361f9`).
+The chat uses the same foundation, run header, row layout, chip utilities and
+expand/collapse transitions. Live search provides stable row IDs, localized
+statuses, query text and linked source details. It skips the gallery playback,
+placeholder height and file-diff section. The chat wrapper leaves room for the
+original hover margins in narrow sidebars.

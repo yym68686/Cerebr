@@ -186,6 +186,8 @@
   "toast_no_math_found": { "message": "No formula found to copy" },
   "toast_handle_image_failed": { "message": "Failed to process image" },
   "chat_search_running": { "message": "Searching the web…" },
+  "chat_search_one_call": { "message": "1 web search" },
+  "chat_search_calls": { "message": "$1 web searches" },
   "chat_search_source": { "message": "Web search · 1 source" },
   "chat_search_sources": { "message": "Web search · $1 sources" },
   "chat_search_failed": { "message": "Web search failed" },

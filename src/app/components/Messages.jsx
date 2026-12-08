@@ -14,6 +14,8 @@ import { openImagePreview } from '../state/image-preview.js';
 import { t } from '../../utils/i18n.js';
 import { LoadingState, ThinkingState } from './ThinkingState.jsx';
 import { TextFiles } from './ComposerFiles.jsx';
+import { BeautifulSurface } from './beautiful-ui/BeautifulSurface.jsx';
+import ToolChips from './beautiful-ui/ToolChips';
 import { splitTextFileMessage } from '../../runtime/input/draft-files.js';
 import { splitQuotedMessage } from '../../runtime/input/draft-quotes.js';
 
@@ -94,35 +96,50 @@ const Markup = memo(function Markup({ text, className, originalText, updating = 
     }, [html, text, updating]);
     return <div className={className} data-original-text={originalText} ref={ref} />;
 });
-function SearchChips({ rounds }) {
+const SearchChips = memo(function SearchChips({ rounds }) {
+    const host = useRef(null);
     if (!Array.isArray(rounds)) return null;
+    const steps = rounds.flatMap((round, roundIndex) => {
+        if (!Array.isArray(round?.searches)) return [];
+        return round.searches.flatMap((search, searchIndex) => {
+            if (!search) return [];
+            const entries = Array.isArray(search.result?.sources) ? search.result.sources : [];
+            const sources = new Map();
+            for (const entry of entries) {
+                const source = safeSearchSource(entry);
+                if (source) sources.set(source.url, { href: source.url, text: source.title });
+            }
+            const label = search.status === 'completed'
+                ? t(sources.size === 1 ? 'chat_search_source' : 'chat_search_sources', [sources.size])
+                : t(search.status === 'searching' ? 'chat_search_running'
+                    : search.status === 'cancelled' ? 'chat_search_cancelled' : 'chat_search_failed');
+            const query = String(search.query ?? '');
+            return [{
+                id: `${roundIndex}-${searchIndex}`,
+                icon: 'read',
+                label,
+                chip: query,
+                mono: false,
+                detailMono: false,
+                detail: [{ text: query }, ...sources.values()],
+            }];
+        });
+    });
+    if (!steps.length) return null;
     return (
-        <div className="chat-search-tools">
-            {rounds.flatMap((round, roundIndex) => (Array.isArray(round?.searches) ? round.searches : []).map((search, searchIndex) => {
-                if (!search) return null;
-                const entries = search.result?.sources;
-                const sources = (Array.isArray(entries) ? entries : []).map(safeSearchSource).filter(Boolean);
-                const label = search.status === 'completed'
-                    ? t(sources.length === 1 ? 'chat_search_source' : 'chat_search_sources', [sources.length])
-                    : t(search.status === 'searching' ? 'chat_search_running'
-                        : search.status === 'cancelled' ? 'chat_search_cancelled' : 'chat_search_failed');
-                return (
-                    <details key={`${roundIndex}-${searchIndex}`} className="chat-search-tool">
-                        <summary><span aria-live="polite">{label}</span></summary>
-                        <div className="chat-search-tool-detail">
-                            <p>{search.query}</p>
-                            {!!sources.length && <ul>
-                                {sources.map(source => <li key={source.url}>
-                                    <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
-                                </li>)}
-                            </ul>}
-                        </div>
-                    </details>
-                );
-            }))}
+        <div ref={host} data-search-tool-chips>
+            <BeautifulSurface hostRef={host} className="px-1.5">
+                <ToolChips
+                    className="min-h-0"
+                    steps={steps}
+                    diffs={[]}
+                    playDemo={false}
+                    labels={{ header: t(steps.length === 1 ? 'chat_search_one_call' : 'chat_search_calls', [steps.length]) }}
+                />
+            </BeautifulSurface>
         </div>
     );
-}
+});
 
 export const Message = memo(function Message({
     content,
