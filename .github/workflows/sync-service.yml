@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17-alpine
+        image: public.ecr.aws/docker/library/postgres:17-alpine
         env:
           POSTGRES_USER: cerebr_test
           POSTGRES_PASSWORD: test-only-password
