@@ -61,3 +61,13 @@ CREATE TABLE IF NOT EXISTS sync_events (
  message json NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS sync_events_created ON sync_events(created_at);
+
+-- A synced JSON string can contain escaped NULs or unpaired surrogates.
+-- PostgreSQL rejects even a title lookup if any message contains one.
+CREATE OR REPLACE FUNCTION sync_chat_title(record_body json) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT AS $$
+BEGIN
+ RETURN record_body #>> '{value,title}';
+EXCEPTION WHEN data_exception THEN
+ RETURN regexp_replace(record_body::text, '\\u(0000|[dD][89a-fA-F][0-9a-fA-F]{2})', '�', 'g')::json #>> '{value,title}';
+END $$;

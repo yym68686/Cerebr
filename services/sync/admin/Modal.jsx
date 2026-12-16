@@ -11,8 +11,8 @@ export function Modal({ children, className = '', onClose, closeOnBackdrop = fal
         const previousOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
         const focusable = () => [...dialog.current.querySelectorAll(
-            'button:not(:disabled), input:not(:disabled), [tabindex="0"]'
-        )];
+            'button:not(:disabled), input:not(:disabled), summary, [tabindex="0"]'
+        )].filter(element => element.getClientRects().length);
         (focusable()[0] || dialog.current).focus();
         const keydown = (event) => {
             if (event.key === 'Escape') {

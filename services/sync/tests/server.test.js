@@ -276,3 +276,73 @@ test('admin deletion requires the exact username and permanently removes user da
   assert.equal((await database.summary(registered.user.id)).records,0);
  }finally{a.socket.terminate();b.socket.terminate();await remote.app.close();}
 });
+
+test('admin history scopes both reads, projects visible content and audits without logging text', async () => {
+ const userId = randomUUID(), username = 'history@example.test';
+ await database.query("INSERT INTO users(id,username,password_hash,status) VALUES($1,$2,'unused','banned')", [userId,username]);
+ const path = `/api/admin/users/${userId}/chats`, view = path+'/view';
+ const id = 'same / id? #中文', key = 'cerebr_chat_v2_'+id;
+ const version = { clock: 1, actor: 'test' };
+ for (const url of [path, view]) {
+  assert.equal((await req('POST',url,{chatId:id})).status,401);
+  assert.equal((await req('POST',url,{chatId:id},two.token)).status,403);
+  assert.equal((await req('POST',url.replace(userId,'invalid'),{},admin.token)).status,400);
+ }
+ assert.equal((await req('POST',path.replace(userId,randomUUID()),{},admin.token)).status,404);
+ assert.equal((await req('POST',path,{page:1.5},admin.token)).status,400);
+ assert.equal((await req('POST',view,{chatId:{}},admin.token)).status,400);
+ assert.deepEqual((await req('POST',path,{},admin.token)).chats,[]);
+ await database.put(two.user.id,{ key, version, value:{id,title:'Other user',messages:[]} });
+ assert.equal((await req('POST',view,{chatId:id},admin.token)).status,404);
+ const image = 'data:image/png;base64,YWJj';
+ const messages = [
+  {role:'user', content:[{type:'text',text:'--- notes ---\nfile\n---\n\n> quote\n\nquestion'},
+    {type:'image_url',image_url:{url:image, extra:'secret'}},{type:'image_url',image_url:{url:'https://example.test/secret'}}],
+   textFiles:[{name:'notes',textLength:4,originalPdf:'secret'}],selectionQuotes:['quote'],selectionQuestion:'question'},
+  {role:'assistant',content:'response',reasoning_content:'thinking',apiKey:'secret',searchRounds:[{searches:[{query:'query',result:'secret'}]}]},
+  null, {role:'secret',content:[{type:'text',text:{apiKey:'secret'}}]}
+ ];
+ await database.put(userId,{key,version,value:{id,title:'Title%_one',messages,modelSelection:'secret'}});
+ await database.put(userId,{key:'cerebr_api_config_v1_test',version,value:{config:{id:'test',apiKey:'secret',baseUrl:'x',modelName:'y'}}});
+ await database.put(userId,{key:'cerebr_draft_v1_test',version,value:'secret'});
+ assert.equal((await req('POST',view,{chatId:'cerebr_api_config_v1_test'},admin.token)).status,404);
+ const response = await app.inject({method:'POST',url:path,payload:{search:'title%_'},headers:{authorization:'Bearer '+admin.token}});
+ assert.equal(response.headers['cache-control'],'no-store');
+ const first = response.json();
+ assert.equal(first.total,1);
+ assert.equal(first.chats[0].id,id);
+ assert.equal(first.chats[0].messages,4);
+ assert.doesNotMatch(response.body,/secret|response|question|Other user/);
+ const result = await req('POST',view,{chatId:id},admin.token);
+ assert.equal(result.status,200);
+ assert.deepEqual(result.messages[0],{role:'user',content:'question',quotes:['quote'],files:[{name:'notes',text:'file'}],images:[image,null],reasoning:'',searches:[]});
+ assert.equal(result.messages[1].reasoning,'thinking');
+ assert.deepEqual(result.messages[1].searches,['query']);
+ assert.doesNotMatch(JSON.stringify(result),/secret|Other user/);
+ const audit = (await req('GET','/api/admin/audit',undefined,admin.token)).events.slice(0,2);
+ assert.deepEqual(audit.map(e=>[e.actor,e.username,e.action]),['chat_view','chat_list'].map(action=>[admin.user.username,username,action]));
+ assert.doesNotMatch(JSON.stringify(audit),/Title|response|question/);
+ assert.deepEqual((await database.get(userId,key)).value.messages,messages);
+ await database.put(userId,{key,deleted:true,version:{...version,clock:2}});
+ assert.equal((await req('POST',view,{chatId:id},admin.token)).status,404);
+ assert.equal((await req('POST',path,{},admin.token)).total,0);
+});
+
+test('admin history pages all chats with stable ties and handles unusual JSON text', async () => {
+ const userId=admin.user.id, path=`/api/admin/users/${userId}/chats`;
+ const {pageSize}=await req('POST',path,{},admin.token);
+ for (let n=0; n<=pageSize; n++) {
+  const id = 'chat-'+n;
+  await database.put(userId,{key:'cerebr_chat_v2_'+id,version:{clock:1,actor:'test'},
+   value:{id,title:'Sample '+n,messages:n===0?[{role:'user',content:'A\0B'}]:[]}});
+ }
+ await database.query('UPDATE records SET updated_at=now() WHERE user_id=$1',[userId]);
+ const first=await req('POST',path,{},admin.token), second=await req('POST',path,{page:1},admin.token);
+ assert.equal(first.total,pageSize+1);
+ assert.equal(first.chats.length,pageSize);
+ assert.equal(second.chats.length,1);
+ assert.equal(new Set([...first.chats,...second.chats].map(chat=>chat.id)).size,pageSize+1);
+ assert.equal((await req('POST',path,{search:'%'},admin.token)).total,0);
+ assert.equal((await req('POST',path,{search:'Sample 0'},admin.token)).chats[0].title,'Sample 0');
+ assert.equal((await req('POST',path+'/view',{chatId:'chat-0'},admin.token)).messages[0].content,'A\0B');
+});

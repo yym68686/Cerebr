@@ -6,6 +6,7 @@ import { WebSocketServer } from 'ws';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { registerAdminChats } from './admin-chats.js';
 import { Database } from './database.js';
 import { createSyncBus } from './sync-bus.js';
 import { credentials, hashPassword, checkPassword, newToken, tokenHash } from './auth.js';
@@ -133,6 +134,7 @@ export async function createApp(options = {}) {
         const online = onlineIds();
         return { users: rows.map((u)=>({...u,onlineClients:[...online].filter((id)=>id.startsWith(u.id+':')).length})), total: rows[0]?.total || 0, page };
     });
+    registerAdminChats(app, { database, admin, uuid, fail });
     app.get('/api/admin/users/:id/clients', { preHandler: admin }, async (req) => {
         if(!uuid.test(req.params.id))throw fail('Invalid user');
         const rows = (await database.query('SELECT * FROM devices WHERE user_id=$1 ORDER BY last_seen_at DESC',[req.params.id])).rows;
