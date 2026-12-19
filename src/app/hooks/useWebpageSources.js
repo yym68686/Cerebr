@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { desktopBrowserStore } from '../../platform/desktop-browser.js';
-import { requiresLocalPdfAttachment } from '../../platform/local-pdf.js';
+import { canReadLocalPdfs, isExtensionLocalPdf, localPdfName, pdfSessionText } from '../../platform/local-pdf.js';
 import { browserAdapter, isExtensionEnvironment } from '../../utils/storage-adapter.js';
 import { getEnabledTabsContent, getWebpageSourceTabs } from '../../runtime/webpage/webpage-context.js';
 import {
@@ -90,9 +90,7 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                     tabs: allTabs,
                     initialize: autoAddCurrentPage,
                 });
-                // Keep previous selections removable and cached documents available.
-                const selectable = allTabs.filter((item) => switches[item.id] || !requiresLocalPdfAttachment(item));
-                const visibleUrls = new Set(selectable.map((item) => webpageCacheIdentity(item)).filter(Boolean));
+                const visibleUrls = new Set(allTabs.map((item) => webpageCacheIdentity(item)).filter(Boolean));
                 const cachedTabs = cachedPages
                     .filter((page) => !visibleUrls.has(webpageCacheIdentity(page)))
                     .map((page) => ({
@@ -104,11 +102,19 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                         cached: true,
                         tabId: page.tabId,
                     }));
-                const tabs = getWebpageSourceTabs([...selectable, ...cachedTabs], switches);
+                const tabs = getWebpageSourceTabs([...allTabs, ...cachedTabs], switches);
                 const sourceSwitches = { ...switches };
                 const cachedUrls = new Set(cachedPages.map((page) => webpageCacheIdentity(page)).filter(Boolean));
                 for (const item of tabs) {
                     if (cachedUrls.has(webpageCacheIdentity(item))) sourceSwitches[item.id] = true;
+                }
+                const canReadFiles = tabs.some(isExtensionLocalPdf) && await canReadLocalPdfs();
+                for (const [i, item] of tabs.entries()) {
+                    if (item.cached || !isExtensionLocalPdf(item)) continue;
+                    const saved = cachedUrls.has(webpageCacheIdentity(item));
+                    const visible = sourceSwitches[item.id] || item.id === tab?.id;
+                    const needsFile = visible && !saved && !canReadFiles && !(await pdfSessionText(item));
+                    tabs[i] = { ...item, title: localPdfName(item), needsFile };
                 }
                 const groupIds = [...new Set(tabs.map((tab) => tab.groupId).filter((id) => id >= 0))];
                 const groups = await browserAdapter.getTabGroupsByIds(groupIds).catch(() => ({}));
@@ -117,7 +123,6 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                         chatId,
                         tabs,
                         current: tabs.find((item) => item.id === tab?.id) || null,
-                        localPdf: requiresLocalPdfAttachment(currentTab) ? currentTab : null,
                         groups,
                         switches: sourceSwitches,
                         loading: false,

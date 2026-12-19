@@ -19,6 +19,7 @@ export const preferencesStore = createStore({
     language: 'auto',
     fontScale: 1,
     developerMode: false,
+    panelMode: 'floating',
 });
 let siteKey = null;
 function applyFontScale(scale) {
@@ -50,6 +51,10 @@ export async function loadPreferences() {
     preferencesStore.set({ theme, language, fontScale, developerMode });
 }
 export async function changePreference(key, value) {
+    if (key === 'panelMode') {
+        value = await chrome.runtime.sendMessage({ type: 'SET_PANEL_MODE', mode: value });
+        if (!value) throw new Error('Could not save panel preference');
+    }
     if (key === 'theme') {
         applyThemePreference(value);
         await syncStorageAdapter.set({ theme: value });

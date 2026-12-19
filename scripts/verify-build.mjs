@@ -38,6 +38,7 @@ export async function verifyBuild(root, chunks = []) {
         for (const asset of [
             ...Object.values(manifest.icons),
             manifest.sidebar_action.default_panel,
+            ...(manifest.side_panel ? [manifest.side_panel.default_path.split('?')[0]] : []),
             ...(manifest.background.service_worker ? [manifest.background.service_worker] : []),
             ...(manifest.background.scripts || []),
             ...manifest.content_scripts.flatMap((s) => s.js),

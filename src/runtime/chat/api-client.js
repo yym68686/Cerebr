@@ -45,7 +45,9 @@ function attachWebpages(messages, webpageInfo) {
     if (!Array.isArray(webpageInfo?.pages)) return;
     const pages = webpageInfo.pages
         .filter((page) => typeof page?.content === 'string' && page.content.trim())
-        .map(({ title, url, content, isCurrent }) => ({ title, url, content, isCurrent: !!isCurrent }));
+        .map(({ title, url, content, isCurrent }) => ({
+            title, url: url?.startsWith('file:') ? undefined : url, content, isCurrent: !!isCurrent,
+        }));
     if (!pages.length) return;
     const index = messages.findLastIndex((message) => message.role === 'user');
     if (index < 0) return;

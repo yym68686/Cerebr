@@ -30,7 +30,7 @@ import { attachChatSelectAll } from './chat-selection.js';
 import { getDraftImageTags } from '../runtime/input/draft-attachments.js';
 import { openImagePreview } from './state/image-preview.js';
 
-export function createSession({ messageInput, chatContainer }) {
+export function createSession({ messageInput, chatContainer, getPdfSource }) {
     const detachSidebarDrag = attachSidebarDrag(chatContainer);
     const detachSelectAll = attachChatSelectAll(
         chatContainer,
@@ -40,6 +40,7 @@ export function createSession({ messageInput, chatContainer }) {
     const listen = (target, type, handler, options = {}) =>
         target.addEventListener(type, handler, { ...options, signal: events.signal });
     const uiConfig = {
+        getPdfSource,
         textarea: { maxHeight: 200 },
         imageTag: {
             onImageClick: (image, node) => {
@@ -433,6 +434,20 @@ export function createSession({ messageInput, chatContainer }) {
     listen(window, 'pagehide', flush);
     if (isExtensionEnvironment && window.parent === window)
         listen(window, 'cerebr:newChat', () => void newChat());
+    if (isExtensionEnvironment && window.parent === window && globalThis.chrome?.runtime?.onMessage) {
+        const params = new URLSearchParams(location.search);
+        const receive = (message, sender) => {
+            if (sender.id !== chrome.runtime.id || sender.tab) return;
+            if (message.type === 'PDF_WINDOW_NEW_CHAT' && message.route && params.get('pdfWindow') === message.route)
+                void newChat();
+            if (message.type === 'PANEL_NEW_CHAT' && params.has('panel'))
+                void chrome.windows.getCurrent().then((win) => {
+                    if (!disposed && win.id === message.windowId) void newChat();
+                });
+        };
+        chrome.runtime.onMessage.addListener(receive);
+        events.signal.addEventListener('abort', () => chrome.runtime.onMessage.removeListener(receive));
+    }
     listen(document, 'visibilitychange', () => {
         if (document.hidden) flush();
     });
@@ -539,9 +554,9 @@ export function createSession({ messageInput, chatContainer }) {
         deleteMessage,
         regenerateMessage,
         saveDraft,
-        addFiles: async (files) => {
+        addFiles: async (files, pdfSource) => {
             editor.focus();
-            try { await addFilesToDraft(messageInput, files, uiConfig); }
+            try { await addFilesToDraft(messageInput, files, uiConfig, pdfSource); }
             catch (error) { notify(error.message || t('drop_read_failed'), { type: 'error' }); }
         },
         addImages: (files) => addImageFilesToDraft(messageInput, files, uiConfig),

@@ -12,7 +12,7 @@ import { getMathSource, copyChatSelection } from '../render/message/message-clip
 import { installCodeBlockDelegation } from '../render/message/markdown-enhancements.js';
 import { attachMathSelection } from '../render/message/math-selection.js';
 import { createSession } from './session.js';
-import { uiStore, openPage } from './state/ui-store.js';
+import { uiStore, openPage, notify } from './state/ui-store.js';
 import { pluginUiStore } from '../runtime/ui/plugin-ui-store.js';
 import { apiStore } from './state/api-configs.js';
 import { preferencesStore } from './state/preferences.js';
@@ -72,10 +72,19 @@ export function App({ localPdf }) {
     const inputRef = useRef(null),
         composerRowRef = useRef(null),
         imagePickerRef = useRef(null),
+        pdfPicker = useRef(null),
+        pdfTarget = useRef(null),
+        sourcesRef = useRef(null),
         chatRef = useRef(null),
         sessionRef = useRef(null);
     const settingsMenuEvents = useSettingsMenu();
     const sources = useWebpageSources(chat?.id, ui.menu, isNewWebpageConversation(chat));
+    useLayoutEffect(() => { sourcesRef.current = sources; }, [sources]);
+    const choosePdf = (tab) => {
+        uiStore.set({ menu: false, webpageMenu: false });
+        pdfTarget.current = { tab, chatId: chat.id };
+        pdfPicker.current.click();
+    };
     const draft = useComposerDraft(inputRef, composerRowRef, sources.selected.length > 0 || sources.reserveSources);
     const [elapsed, setElapsed] = useState(0);
     const [showScroll, setShowScroll] = useState(false);
@@ -107,7 +116,15 @@ export function App({ localPdf }) {
         return () => chrome.runtime.onMessage.removeListener(receive);
     }, [localPdf]);
     useEffect(() => {
-        const next = createSession({ messageInput: inputRef.current, chatContainer: chatRef.current });
+        const next = createSession({
+            messageInput: inputRef.current,
+            chatContainer: chatRef.current,
+            getPdfSource(file) {
+                const { current, switches, refresh } = sourcesRef.current;
+                if (current?.needsFile && switches[current.id] && current.title.normalize() === file.name.normalize())
+                    return { tab: current, refresh };
+            },
+        });
         sessionRef.current = next;
         setSession(next);
         // 代码块的 hover/复制走容器级事件委托，只注册一次，不随消息数量增长。
@@ -371,13 +388,35 @@ export function App({ localPdf }) {
                 data-composer
                 className={`${ui.editing ? 'is-editing-message' : ''}${draft.expanded ? ' is-expanded' : ''}`}
             >
-                <ComposerSources sources={sources} onManage={settingsMenuEvents.openSources} />
+                <ComposerSources sources={sources} onChoosePdf={choosePdf} onManage={settingsMenuEvents.openSources} />
                 <ComposerFiles files={draft.textFiles} pending={draft.pendingFiles} inputRef={inputRef} />
                 <ComposerQuotes quotes={draft.quotes} inputRef={inputRef} />
                 <div
                     className="composer-attachments"
                     data-composer-attachments
                     aria-label={t('composer_images')}
+                />
+                <input
+                    ref={pdfPicker}
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    hidden
+                    onChange={(event) => {
+                        const file = event.target.files[0];
+                        event.target.value = '';
+                        const target = pdfTarget.current;
+                        pdfTarget.current = null;
+                        if (!file || !target || target.chatId !== chat?.id) return;
+                        const { tab } = target;
+                        if (file.name.normalize() !== tab.title.normalize()) {
+                            notify(t('pdf_choose_matching', [tab.title]), { type: 'error' });
+                            return;
+                        }
+                        void session?.addFiles([file], {
+                            tab,
+                            refresh: sources.switches[tab.id] ? sources.refresh : () => sources.toggle([tab], true),
+                        });
+                    }}
                 />
                 <input
                     ref={imagePickerRef}
@@ -409,6 +448,7 @@ export function App({ localPdf }) {
                         ui={ui}
                         sources={sources}
                         events={settingsMenuEvents}
+                        onChoosePdf={choosePdf}
                         onAddImages={() => {
                             uiStore.set({ menu: false, webpageMenu: false });
                             imagePickerRef.current?.click();

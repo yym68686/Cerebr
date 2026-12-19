@@ -12,6 +12,8 @@ export function createPackagedManifest(source, { browser = 'cross-browser' } = {
         delete manifest.sidebar_action;
     } else if (browser === 'firefox') {
         delete manifest.background.service_worker;
+        delete manifest.side_panel;
+        manifest.permissions = manifest.permissions.filter((permission) => permission !== 'sidePanel');
     } else if (browser !== 'cross-browser') {
         throw new Error(`Unsupported extension browser: ${browser}`);
     }
@@ -24,6 +26,7 @@ export function createPackagedManifest(source, { browser = 'cross-browser' } = {
         manifest.background.service_worker = strip(manifest.background.service_worker);
     if (manifest.background.scripts) manifest.background.scripts = manifest.background.scripts.map(strip);
     if (manifest.sidebar_action) manifest.sidebar_action.default_panel = strip(manifest.sidebar_action.default_panel);
+    if (manifest.side_panel) manifest.side_panel.default_path = strip(manifest.side_panel.default_path);
     for (const content of manifest.content_scripts) content.js = content.js.map(strip);
     manifest.sandbox.pages = manifest.sandbox.pages.map(strip);
     for (const group of manifest.web_accessible_resources) group.resources = group.resources.map(strip);

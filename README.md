@@ -58,7 +58,7 @@ Born from a need for a clean, efficient browser AI assistant, Cerebr stands out 
    - Support adding multiple API configurations
 
 2. 💬 **Start Chatting**
-   - Use hotkey Windows: `Alt+Z` / Mac: `Ctrl+Z` to summon sidebar
+   - Click the extension button or press `Alt+Z` on Windows or `Ctrl+Z` on Mac. Cerebr opens in a floating window by default. Choose **+ → Preferences → Open Cerebr in → Sidebar** to use the native sidebar in this browser.
    - Input questions and send
    - Support image upload for visual Q&A
    - Drag in TXT, DOCX, PDF, PPTX, or EPUB files, or choose them from the attachment menu. PPTX and EPUB text is extracted locally in slide or chapter order and can be previewed before sending.
@@ -68,8 +68,8 @@ Born from a need for a clean, efficient browser AI assistant, Cerebr stands out 
    - Enable webpage Q&A switch
    - Automatically identify and extract current page content
    - Support intelligent PDF file Q&A
-   - In Zen or Firefox, click the Cerebr extension button to toggle the browser sidebar beside a local PDF. To ask about the file, drag it into the sidebar or choose **+ → Choose local PDF**.
-   - For Selection Actions on a local PDF, Shift-click the extension button in Zen or Firefox, or click it in other browsers. Choose the same PDF if prompted and select text in the Cerebr preview.
+   - Local PDFs stay in their original tab. New chats automatically show the filename above the input. In Zen, Firefox, or Chrome without file access, click **Choose file** on the attachment or drag in the PDF. New chats can then reuse the extracted text for that tab. Click × to remove the attachment.
+   - For Selection Actions, choose the PDF preview in the **+** menu. Zen and Firefox also support Shift-clicking the extension button. Choose the same PDF if prompted and select text in the preview.
 
 ## 💡 Tips & Shortcuts
 

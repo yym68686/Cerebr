@@ -1,3 +1,4 @@
+import { pdfSessionKey } from '../../platform/local-pdf.js';
 import { startExtensionSync } from '../../runtime/sync/extension-sync.js';
 import { startCloudSync } from '../../runtime/sync/cloud-sync.js';
 void startCloudSync({ isBackground: true }).catch((error)=>console.error('[Cerebr] Cloud sync failed',error));
@@ -7,6 +8,7 @@ const desktopSync = startExtensionSync({ browserRequest: browserPageRequest });
 import { extensionAssetPath } from '../../platform/assets.js';
 import { createTabConnection } from './tab-connection.js';
 import { createSidebarCommandHandler } from './sidebar-command.js';
+import { readPanelMode, setPanelMode } from '../../platform/panel-mode.js';
 import { createBackgroundPluginRuntime } from '../../plugin/background/background-plugin-runtime.js';
 import { isPluginBridgeMessage } from '../../plugin/bridge/plugin-bridge.js';
 import { createPageUserScriptService } from '../../plugin/page/page-user-script-service.js';
@@ -125,6 +127,7 @@ try {
 }
 
 chrome.tabs?.onRemoved?.addListener?.((tabId, removeInfo) => {
+  void chrome.storage.session?.remove(pdfSessionKey(tabId)).catch(() => {});
   pdfJsInjectedTabs.delete(tabId);
   if (lastKnownPageDiagnosticsTabId === tabId) {
     lastKnownPageDiagnosticsTabId = null;
@@ -239,7 +242,7 @@ const reinjectContentScript = (tabId) =>
   tabConnection.reinjectContentScript(tabId, extensionAssetPath('content.js'));
 
 const handleTabCommand = createSidebarCommandHandler({
-  api: globalThis.browser ?? chrome,
+  api: globalThis.browser?.sidebarAction ? browser : chrome,
   appUrl: chrome.runtime.getURL(extensionAssetPath('index.html')),
   isTabConnected,
   reinjectContentScript,
@@ -379,6 +382,21 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // console.log('收到消息:', message, '来自:', sender.tab?.id);
   rememberPageDiagnosticsTabId(sender?.tab?.id);
+
+  if (['GET_PANEL_MODE', 'SET_PANEL_MODE', 'PREVIEW_PDF'].includes(message.type)) {
+    if (message.type !== 'GET_PANEL_MODE' &&
+        sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL(extensionAssetPath('index.html'))) return;
+    if (message.type === 'PREVIEW_PDF') {
+      void chrome.tabs.get(message.tabId).then(tab => {
+        if (tab.url === message.url) return handleTabCommand('PREVIEW_PDF', tab);
+      }).then(sendResponse, () => sendResponse(false));
+      return true;
+    }
+    const api = globalThis.browser ?? chrome;
+    const mode = message.type === 'SET_PANEL_MODE' ? setPanelMode(api, message.mode) : readPanelMode(api);
+    void Promise.resolve(mode).then(sendResponse, () => sendResponse(null));
+    return true;
+  }
 
   if (PAGE_USER_SCRIPT_MESSAGE_TYPES.has(message?.type)) {
     (async () => {

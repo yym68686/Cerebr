@@ -10,11 +10,15 @@ it('removes Firefox-only declarations from the Chrome package', () => {
     expect(manifest.background).toEqual({ service_worker: 'background.js', type: 'module' });
     expect(manifest.browser_specific_settings).toBeUndefined();
     expect(manifest.sidebar_action).toBeUndefined();
+    expect(manifest.permissions).toContain('sidePanel');
+    expect(manifest.side_panel.default_path).toBe('index.html?panel=1');
 });
 
 it('removes the unsupported service worker declaration from the Firefox package', () => {
     const manifest = createPackagedManifest(firefoxManifest, { browser: 'firefox' });
     expect(manifest.background).toEqual({ scripts: ['background.js'], type: 'module' });
+    expect(manifest.permissions).not.toContain('sidePanel');
+    expect(manifest.side_panel).toBeUndefined();
     expect(manifest.sidebar_action).toEqual({ default_panel: 'index.html', open_at_install: false });
 });
 

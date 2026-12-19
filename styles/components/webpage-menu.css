@@ -32,6 +32,7 @@
 .composer-source-tag button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; border: none; background: transparent; color: var(--cerebr-text-color); font: inherit; font-size: var(--cerebr-fs-12); padding: 5px 6px; cursor: pointer; border-radius: 6px; }
 .composer-source-tag button:hover { background: var(--cerebr-message-user-bg); }
 .composer-source-tag svg { width: 13px; height: 13px; flex-shrink: 0; }
+.composer-source-title small { flex-shrink: 0; font: inherit; text-decoration: underline; }
 .composer-source-title span { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-source-tag .composer-source-remove { align-self: stretch; padding-inline: 6px; color: var(--cerebr-text-color-secondary); flex-shrink: 0; }
 @media (pointer: coarse) {

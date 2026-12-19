@@ -18,6 +18,7 @@
     "scripting",
     "webRequest",
     "activeTab",
+    "sidePanel",
     "tabs",
     "tabGroups",
     "unlimitedStorage"
@@ -40,6 +41,9 @@
   "sidebar_action": {
     "default_panel": "dist/index.html",
     "open_at_install": false
+  },
+  "side_panel": {
+    "default_path": "dist/index.html?panel=1"
   },
   "commands": {
     "toggle_sidebar": {

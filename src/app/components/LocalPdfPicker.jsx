@@ -1,3 +1,4 @@
+import { readLocalPdfBlob } from '../../runtime/input/pdf-reader.js';
 import { useEffect, useState } from 'react';
 import { isPdf, PDF_MAX_BYTES } from '../../runtime/input/pdf-limits.js';
 import { t } from '../../utils/i18n.js';
@@ -11,20 +12,10 @@ export function LocalPdfPicker({ url, onLoad }) {
         if (!directUrl) return;
         const controller = new AbortController();
         const { signal } = controller;
-        void (async () => {
-            const response = await fetch(directUrl, { signal });
-            if (!response.ok) throw new Error('Local PDF is unavailable');
-            if (Number(response.headers.get('Content-Length')) > PDF_MAX_BYTES) {
-                void response.body?.cancel().catch(() => {});
-                setError('pdf_too_large');
-                return;
-            }
-            const blob = await response.blob();
-            if (signal.aborted) return;
-            if (blob.size > PDF_MAX_BYTES) setError('pdf_too_large');
-            else onLoad(blob);
-        })().catch(() => {
-            // Chrome without file access needs an explicit file selection.
+        void readLocalPdfBlob(directUrl, signal).then((blob) => {
+            if (!signal.aborted) onLoad(blob);
+        }).catch((error) => {
+            if (!signal.aborted && error.message === 'pdf_too_large') setError('pdf_too_large');
         }).finally(() => {
             if (!signal.aborted) setLoading(false);
         });

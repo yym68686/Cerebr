@@ -196,9 +196,22 @@ it('adds, duplicates and deletes connections without discarding the original con
     expect(apiStore.getSnapshot().configs[0].apiKey).toBe('test-key');
 });
 
+it('shows the extension opening mode and saves the selected panel', async () => {
+    const sendMessage = vi.fn(async () => 'floating');
+    vi.stubGlobal('browser', { sidebarAction: {} });
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    await act(async () => root.render(<Preferences visible onBack={back} />));
+    expect(sendMessage).toHaveBeenCalledWith({ type: 'GET_PANEL_MODE' });
+    expect(host.querySelector('[data-panel-mode=floating]').getAttribute('aria-pressed')).toBe('true');
+    await click('[data-panel-mode=sidebar]');
+    expect(changePreference).toHaveBeenCalledWith('panelMode', 'sidebar');
+    expect(host.querySelector('[data-panel-mode=sidebar]').getAttribute('aria-pressed')).toBe('true');
+});
+
 it('updates appearance and developer settings and exports after saving the draft', async () => {
     const saveDraft = vi.fn(async () => {});
     await act(async () => root.render(<Preferences visible onBack={back} saveDraft={saveDraft} />));
+    expect(host.querySelector('[data-panel-mode]')).toBeNull();
     await click('.theme-choice:nth-child(2)');
     expect(changePreference).toHaveBeenCalledWith('theme', 'dark');
     expect(host.querySelector('.theme-choice:nth-child(2)').getAttribute('aria-checked')).toBe('true');

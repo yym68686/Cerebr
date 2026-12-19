@@ -4,9 +4,10 @@ import { MenuItem } from './common.jsx';
 import { Icon } from './Icon.jsx';
 import { WebpageIcon } from './WebpageIcon.jsx';
 import { PluginMenuItems } from './PluginSurfaces.jsx';
+import { isExtensionLocalPdf } from '../../platform/local-pdf.js';
 import { WebpageMenu } from './WebpageMenu.jsx';
 
-export function ComposerMenu({ ui, sources, events, onAddImages, onNewChat, onNavigate, developerMode }) {
+export function ComposerMenu({ ui, sources, events, onAddImages, onChoosePdf, onNewChat, onNavigate, developerMode }) {
     const choosingSources = ui.webpageMenu && sources.available;
     const menuRef = useRef(null);
     const [position, setPosition] = useState(null);
@@ -91,28 +92,43 @@ export function ComposerMenu({ ui, sources, events, onAddImages, onNewChat, onNa
                     <>
                         <MenuItem
                             id="composer-current-page"
-                            label={t(sources.localPdf ? 'composer_attach_local_pdf' : 'composer_current_page')}
+                            label={t(sources.current?.needsFile ? 'composer_attach_local_pdf' : 'composer_current_page')}
                             description={
-                                sources.localPdf?.title ||
                                 sources.current?.title ||
                                 t(sources.loading ? 'webpage_tabs_loading' : 'composer_no_current_page')
                             }
-                            disabled={!sources.current && !sources.localPdf}
+                            disabled={!sources.current}
                             trailing={
                                 sources.current && sources.switches[sources.current.id] === true ? (
                                     <Icon name="check" />
                                 ) : null
                             }
                             onClick={async () => {
-                                if (sources.localPdf) return onAddImages();
+                                if (sources.current?.needsFile) {
+                                    onChoosePdf(sources.current);
+                                    return;
+                                }
                                 if (await sources.toggle([sources.current], true)) {
                                     events.close();
                                     focusEditor();
                                 }
                             }}
                         >
-                            {sources.localPdf ? <Icon name="attachment" /> : <WebpageIcon tab={sources.current} />}
+                            {sources.current?.needsFile ? <Icon name="attachment" /> : <WebpageIcon tab={sources.current} />}
                         </MenuItem>
+                        {isExtensionLocalPdf(sources.current) && (
+                            <MenuItem
+                                id="composer-preview-pdf"
+                                label={t('pdf_preview_title', [sources.current.title])}
+                                onClick={() => {
+                                    events.close();
+                                    const { id: tabId, url } = sources.current;
+                                    void chrome.runtime.sendMessage({ type: 'PREVIEW_PDF', tabId, url });
+                                }}
+                            >
+                                <Icon name="webpage-qa" />
+                            </MenuItem>
+                        )}
                         <MenuItem
                             id="webpage-qa"
                             label={t('composer_choose_other_webpages')}

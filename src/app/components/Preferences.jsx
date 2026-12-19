@@ -1,6 +1,6 @@
 import { SyncSettings } from './SyncSettings.jsx';
 import { DesktopUpdateSettings } from './DesktopUpdateSettings.jsx';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { preferencesStore, changePreference } from '../state/preferences.js';
 import { t } from '../../utils/i18n.js';
 import {
@@ -20,8 +20,17 @@ import {
     setPageSelectionEnabled,
     subscribeSelectionSettings,
 } from '../../runtime/selection/selection-store.js';
-import { useEffect } from 'react';
+
 export function Preferences({ visible, onBack, saveDraft }) {
+    const panelSupported = !!(globalThis.browser?.sidebarAction || globalThis.chrome?.sidePanel?.open);
+    useEffect(() => {
+        if (!visible || !panelSupported) return;
+        let active = true;
+        void chrome.runtime.sendMessage({ type: 'GET_PANEL_MODE' }).then((panelMode) => {
+            if (active && panelMode) preferencesStore.set({ panelMode });
+        }).catch((e) => notify(e.message, { type: 'error' }));
+        return () => { active = false; };
+    }, [visible, panelSupported]);
     const selection = useSyncExternalStore(selectionStore.subscribe, selectionStore.getSnapshot);
     useEffect(() => {
         void loadSelectionSettings().catch((e) => notify(e.message, { type: 'error' }));
@@ -146,6 +155,20 @@ export function Preferences({ visible, onBack, saveDraft }) {
                 <div className="settings-section-heading">
                     <h2>{t('preferences_extensions')}</h2>
                 </div>
+                {panelSupported && (
+                    <div className="preference-setting-row">
+                        <span id="panel-mode-label">{t('preferences_panel_mode')}</span>
+                        <div className="settings-segmented" role="group" aria-labelledby="panel-mode-label">
+                            {['floating', 'sidebar'].map((mode) => (
+                                <button key={mode} type="button" data-panel-mode={mode}
+                                    aria-pressed={values.panelMode === mode}
+                                    onClick={() => update('panelMode', mode)}>
+                                    {t(`preferences_panel_${mode}`)}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
                 <div className="preference-setting-row">
                     <div className="preference-setting-copy">
                         <label htmlFor="preferences-selection-actions">

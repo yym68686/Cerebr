@@ -332,7 +332,7 @@ class CerebrSidebar {
       await this.loadPosition();
       const states = await chrome.storage.local.get('sidebarStates');
       const state = states?.sidebarStates?.[this.pageKey];
-      this.isVisible = !!state?.isVisible;
+      this.isVisible = !!state?.isVisible && (await chrome.runtime.sendMessage({ type: 'GET_PANEL_MODE' })) !== 'sidebar';
 
       if (this.isVisible) {
         this.sidebar.style.display = 'block';
@@ -1270,6 +1270,11 @@ function handleRuntimeMessage(message, sender, sendResponse) {
     }
 
     // 处理侧边栏切换命令
+    if (message.type === 'HIDE_FLOATING_PANEL') {
+        if (sidebar?.isVisible) sidebar.toggle();
+        sendResponse({ success: true });
+        return true;
+    }
     if (message.type === 'TOGGLE_SIDEBAR_onClicked' || message.type === 'TOGGLE_SIDEBAR_toggle_sidebar') {
         try {
             if (sidebar) {

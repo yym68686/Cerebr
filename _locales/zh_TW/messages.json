@@ -1,8 +1,8 @@
 {
   "extension_name": { "message": "Cerebr" },
   "extension_description": { "message": "Cerebr - 智慧AI聊天助理" },
-  "action_open_sidebar": { "message": "開啟 Cerebr 側邊欄" },
-  "command_toggle_sidebar_description": { "message": "開啟/關閉 Cerebr 側邊欄" },
+  "action_open_sidebar": { "message": "開啟 Cerebr" },
+  "command_toggle_sidebar_description": { "message": "開啟/關閉 Cerebr" },
   "command_new_chat_description": { "message": "建立新的對話" },
 
   "context_menu_label": { "message": "訊息操作選單" },
@@ -39,6 +39,11 @@
   "composer_remove_file": { "message": "移除 $1" },
   "composer_download_file": { "message": "下載 $1" },
   "composer_add_files": { "message": "新增圖片或檔案" },
+  "preferences_panel_mode": { "message": "預設開啟方式" },
+  "preferences_panel_floating": { "message": "浮動視窗" },
+  "preferences_panel_sidebar": { "message": "側欄" },
+  "pdf_choose_file": { "message": "選擇檔案" },
+  "pdf_choose_matching": { "message": "請點選輸入框上方的「$1」並選擇同名 PDF，或移除該附件。" },
   "composer_attach_local_pdf": { "message": "選擇本機 PDF" },
   "composer_add_files_hint": { "message": "圖片、文件、試算表、Markdown、HTML 與字幕" },
   "composer_images": { "message": "已新增的圖片" },

@@ -76,7 +76,7 @@ function Composer({ chatId = 'a', autoAddCurrentPage = false }) {
     latest = sources;
     return (
         <div id="input-container" data-composer className={draft.expanded ? 'is-expanded' : ''}>
-            <ComposerSources sources={sources} onManage={events.openSources} />
+            <ComposerSources sources={sources} onManage={events.openSources} onChoosePdf={actions.choosePdf} />
             <div data-composer-attachments />
             <div ref={rowRef}>
                 <button id="settings-button" {...events.button} />
@@ -85,6 +85,7 @@ function Composer({ chatId = 'a', autoAddCurrentPage = false }) {
                     sources={sources}
                     events={events}
                     onAddImages={actions.images}
+                    onChoosePdf={actions.choosePdf}
                     onNewChat={actions.newChat}
                     onNavigate={actions.navigate}
                     developerMode
@@ -189,7 +190,7 @@ beforeEach(async () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    actions = { images: vi.fn(), newChat: vi.fn(), navigate: vi.fn() };
+    actions = { choosePdf: vi.fn(), images: vi.fn(), newChat: vi.fn(), navigate: vi.fn() };
     uiStore.set({ menu: false, webpageMenu: false, page: null, toasts: [] });
 });
 afterEach(async () => {
@@ -206,21 +207,26 @@ afterEach(async () => {
 });
 
 describe('Prompt Bar source picker', () => {
-    it('offers an attachment instead of automatically reading a local PDF in Gecko', async () => {
+    it('adds the local PDF to a new Gecko chat and offers file access from the chip and menu', async () => {
         vi.stubGlobal('location', { protocol: 'moz-extension:' });
-        const pdf = { ...tabs[0], url: 'file:///tmp/article.PDF#page=2', title: 'article.PDF' };
+        const pdf = { ...tabs[0], url: 'file:///tmp/article.PDF#page=2', title: 'Journal title' };
         browserAdapter.getAllTabs.mockResolvedValue([pdf, tabs[1]]);
         browserAdapter.getCurrentTab.mockResolvedValue({ ...pdf, url: 'file://' });
         state.messages = [];
         await render('a', true);
-        expect(latest.selected).toEqual([]);
-        expect(latest.tabs).toEqual([tabs[1]]);
+        expect(latest.selected).toEqual([{ ...pdf, title: 'article.PDF', needsFile: true }]);
+        expect(host.querySelector('.composer-source-title').textContent).toContain('article.PDF');
+        await click('.composer-source-title');
+        expect(actions.choosePdf).toHaveBeenCalledWith(latest.current);
         await click('#settings-button');
         expect(host.querySelector('#composer-current-page').textContent).toContain('composer_attach_local_pdf');
         await click('#composer-current-page');
-        expect(actions.images).toHaveBeenCalledOnce();
+        expect(actions.choosePdf).toHaveBeenCalledTimes(2);
+        await click('.composer-source-remove');
         expect(await getEnabledTabsContent('a')).toBeNull();
         expect(browserAdapter.sendMessage).not.toHaveBeenCalled();
+        await render('b', true);
+        expect(latest.selected[0]).toMatchObject({ id: pdf.id, needsFile: true });
         browserAdapter.getCurrentTab.mockResolvedValue(tabs[1]);
         await act(async () => { await latest.refresh(); await settleIO(); });
         expect(latest.selected).toEqual([tabs[1]]);

@@ -6,6 +6,7 @@ import { t } from '../../utils/i18n.js';
 import { addDraftFile } from './draft-files.js';
 import { readDocx } from './docx-reader.js';
 import { isDocx } from './docx-limits.js';
+import { rememberPdfText } from '../../platform/local-pdf.js';
 import { readPdf } from './pdf-reader.js';
 import { isPdf } from './pdf-limits.js';
 import { readPptx } from './pptx-reader.js';
@@ -45,7 +46,7 @@ const readFile = (file, signal, pdf = false) =>
         if (pdf) reader.readAsDataURL(file.slice(0, file.size, 'application/pdf'));
         else reader.readAsText(file);
     });
-export async function addFilesToDraft(messageInput, files, uiConfig = {}) {
+export async function addFilesToDraft(messageInput, files, uiConfig = {}, pdfSource) {
     const current = captureImageTarget(messageInput);
     // Reserve every attachment immediately, then read in order without launching
     // an unbounded number of document workers or reordering pasted images.
@@ -70,8 +71,14 @@ export async function addFilesToDraft(messageInput, files, uiConfig = {}) {
             else if (pptx) text = await readPptx(file, { signal: task.signal });
             else if (epub) text = await readEpub(file, { signal: task.signal });
             else if (pdf) {
+                const source = pdfSource ?? uiConfig.getPdfSource?.(file);
                 text = await readPdf(file, { signal: task.signal });
                 if (!current() || task.signal.aborted) continue;
+                if (source) {
+                    await rememberPdfText(source.tab, text);
+                    if (current()) await source.refresh();
+                    continue;
+                }
                 originalPdf = await readFile(file, task.signal, true);
             }
             else if (extra) text = await readExtraAttachment(file, extra, task.signal);

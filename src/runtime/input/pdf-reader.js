@@ -2,6 +2,18 @@ import { t } from '../../utils/i18n.js';
 import { appAssetUrl } from '../../platform/assets.js';
 import { PDF_MAX_BYTES, PDF_TIMEOUT_MS } from './pdf-limits.js';
 
+export async function readLocalPdfBlob(url, signal) {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error('Local PDF is unavailable');
+    if (Number(response.headers.get('Content-Length')) > PDF_MAX_BYTES) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error('pdf_too_large');
+    }
+    const blob = await response.blob();
+    if (blob.size > PDF_MAX_BYTES) throw new Error('pdf_too_large');
+    return blob;
+}
+
 export function readPdf(file, { signal } = {}) {
     if (file.size > PDF_MAX_BYTES) return Promise.reject(new Error(t('pdf_too_large')));
     return new Promise((resolve, reject) => {

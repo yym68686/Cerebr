@@ -45,6 +45,7 @@ import {
     isNewWebpageConversation,
     getCachedWebpagesForChat,
 } from '../src/utils/webpage-switches.js';
+import { rememberPdfText } from '../src/platform/local-pdf.js';
 import { callAPI } from '../src/runtime/chat/api-client.js';
 import { desktopBrowserStore } from '../src/platform/desktop-browser.js';
 import { applyRemoteRecord } from '../src/runtime/sync/replica.js';
@@ -202,6 +203,44 @@ describe('Bilibili subtitles in persistent webpage context', () => {
 });
 
 describe('selected PDF context', () => {
+    it('requires a local file once, reuses its text across Gecko chats and omits the private path', async () => {
+        vi.stubGlobal('location', { protocol: 'moz-extension:' });
+        const session = {};
+        vi.stubGlobal('chrome', { storage: { session: {
+            get: async () => session,
+            set: async (data) => Object.assign(session, data),
+        } } });
+        const pdf = { ...papers[0], url: 'file:///Users/private/My%20Paper.pdf#page=1' };
+        state.memory.clear();
+        state.messages = [];
+        browserAdapter.getAllTabs.mockResolvedValue([pdf]);
+        browserAdapter.getCurrentTab.mockResolvedValue({ ...pdf, url: 'file://' });
+        await expect(getEnabledTabsContent()).rejects.toThrow('pdf_choose_matching My Paper.pdf');
+        await rememberPdfText(pdf, 'Local reference contents');
+        expect((await getEnabledTabsContent()).pages[0].content).toBe('Local reference contents');
+        state.chatId = 'another';
+        pdf.url = pdf.url.replace('page=1', 'page=7');
+        const webpageInfo = await getEnabledTabsContent();
+        expect(webpageInfo.pages).toHaveLength(1);
+        expect(webpageInfo.pages[0]).toMatchObject({ title: 'My Paper.pdf', isCurrent: true });
+        const fetchMock = vi.fn(async () => new Response('data: [DONE]\n\n', {
+            headers: { 'Content-Type': 'text/event-stream' },
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        const { processStream } = await callAPI({
+            apiConfig: { baseUrl: 'https://model.test/v1', apiKey: 'test-only', modelName: 'test' },
+            messages: [{ role: 'user', content: 'Summarize' }], webpageInfo,
+        });
+        await processStream();
+        const prompt = JSON.parse(fetchMock.mock.calls[0][1].body).messages.at(-1).content;
+        expect(prompt).toContain('Local reference contents');
+        expect(prompt).not.toContain('/Users/private');
+        state.chatId = 'different';
+        pdf.url = pdf.url.replace('private', 'other');
+        await expect(getEnabledTabsContent()).rejects.toThrow('pdf_choose_matching');
+        expect(browserAdapter.sendMessage).not.toHaveBeenCalled();
+    });
+
     it('uses imported cached webpage text on the standalone web app without browser access', async () => {
         state.extension = false;
         state.messages = [{ role: 'user', content: 'Previously shared question' }];

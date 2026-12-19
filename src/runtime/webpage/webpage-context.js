@@ -1,3 +1,5 @@
+import { readLocalPdfBlob, readPdf } from '../input/pdf-reader.js';
+import { canReadLocalPdfs, isExtensionLocalPdf, localPdfName, localPdfUrl, pdfSessionText } from '../../platform/local-pdf.js';
 import { storageAdapter, browserAdapter } from '../../utils/storage-adapter.js';
 import { chatManager } from '../../domain/chat/chat-store.js';
 import { t } from '../../utils/i18n.js';
@@ -168,13 +170,22 @@ export async function getEnabledTabsContent(chatId = chatManager.currentChatId, 
             // The background recovers a missing content script and waits for its
             // queued PING. Reloading here used to interrupt SPAs and discard the
             // recovery path after an arbitrary one-second delay.
-            const pageData = await browserAdapter.sendMessage({
-                type: 'GET_PAGE_CONTENT_FROM_SIDEBAR',
-                tabId: tab.id,
-                skipWaitContent: true, // 明确要求立即提取
-            });
-
             const cachedPage = cachedByUrl.get(webpageCacheIdentity(tab));
+            const localPdf = isExtensionLocalPdf(tab);
+            if (localPdf && cachedPage) return null;
+            let pageData;
+            if (localPdf) {
+                const content = await pdfSessionText(tab) || (await canReadLocalPdfs()
+                    ? await readPdf(await readLocalPdfBlob(localPdfUrl(tab.url).href))
+                    : null);
+                pageData = { title: localPdfName(tab), content };
+            } else {
+                pageData = await browserAdapter.sendMessage({
+                    type: 'GET_PAGE_CONTENT_FROM_SIDEBAR',
+                    tabId: tab.id,
+                    skipWaitContent: true,
+                });
+            }
             const bilibiliSubtitle = [pageData?.bilibiliSubtitle, cachedPage?.bilibiliSubtitle]
                 .find((subtitle) => matchesBilibiliSubtitle(subtitle, tab.url));
             if (!pageData || (!pageData.content?.trim() && !pageData.youtubeTranscript?.transcript?.trim() && !bilibiliSubtitle)) {
@@ -280,9 +291,12 @@ export async function getEnabledTabsContent(chatId = chatManager.currentChatId, 
         throw new Error('Browser extension disconnected during page extraction');
     }
     if (failedTabs.length) {
+        const missingPdf = failedTabs.find(isExtensionLocalPdf);
         throw createChatError(
             'WEBPAGE_CONTEXT_INCOMPLETE',
-            t('webpage_context_incomplete', [failedTabs.map((tab) => tab.title || tab.url).join('、')]),
+            missingPdf && !(await canReadLocalPdfs())
+                ? t('pdf_choose_matching', [localPdfName(missingPdf)])
+                : t('webpage_context_incomplete', [failedTabs.map((tab) => tab.title || tab.url).join('、')]),
             { failedTabs: failedTabs.map(({ id, title, url }) => ({ id, title, url })) }
         );
     }

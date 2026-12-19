@@ -13,9 +13,14 @@ export function localPdfUrl(value) {
     }
 }
 
-// Gecko's built-in PDF viewer cannot host the extraction content script.
-export function requiresLocalPdfAttachment(tab) {
-    return globalThis.location?.protocol === 'moz-extension:' && !!localPdfUrl(tab?.url);
+export function isExtensionLocalPdf(tab) {
+    return ['moz-extension:', 'chrome-extension:'].includes(globalThis.location?.protocol) && !!localPdfUrl(tab?.url);
+}
+
+// Gecko blocks file: fetches in extension pages even with a host grant.
+export async function canReadLocalPdfs() {
+    if (globalThis.location?.protocol !== 'chrome-extension:') return false;
+    return chrome.extension.isAllowedFileSchemeAccess().catch(() => false);
 }
 
 // Bind the viewer to a specific document without putting a local path in its URL.
@@ -32,20 +37,67 @@ export async function localPdfFromOpener(api, route) {
         const view = await api.tabs.getCurrent();
         const tabId = Number(match[1]);
         if (view?.openerTabId !== tabId) return null;
-        const tab = await api.tabs.get(tabId);
-        const url = localPdfUrl(tab.url);
-        if (!url || (await localPdfRoute(tabId, url)) !== route) return null;
-        const name = url.pathname.split('/').at(-1);
+        const tab = await pdfWindowSource(api, route);
+        if (!tab) return null;
         const params = new URLSearchParams(new URL(tab.url).hash.slice(1));
         const page = Number(params.get('page'));
-        let decodedName = name;
-        try {
-            decodedName = decodeURIComponent(name);
-        } catch {
-            // Keep the name usable even when it contains malformed percent escapes.
-        }
-        return { url: url.href, name: decodedName, initialPage: Number.isSafeInteger(page) && page > 0 ? page : 1 };
+        return {
+            url: localPdfUrl(tab.url).href,
+            name: localPdfName(tab),
+            initialPage: Number.isSafeInteger(page) && page > 0 ? page : 1,
+        };
     } catch {
         return null;
     }
+}
+
+export function localPdfName(tab) {
+    const name = localPdfUrl(tab.url)?.pathname.split('/').at(-1);
+    if (!name) return null;
+    try {
+        return decodeURIComponent(name);
+    } catch {
+        return name;
+    }
+}
+
+export async function pdfWindowSource(api, route) {
+    const match = /^(\d+)-[a-f\d]{64}$/.exec(route);
+    if (!match) return null;
+    try {
+        const tab = await api.tabs.get(Number(match[1]));
+        const url = localPdfUrl(tab.url);
+        return url && (await localPdfRoute(tab.id, url)) === route ? tab : null;
+    } catch {
+        return null;
+    }
+}
+
+// Store only text explicitly supplied for this document. A tab going to a
+// different file (even one with the same basename) must never inherit access.
+export const pdfSessionKey = (id) => `cerebr_pdf_text_v1_${id}`;
+const fallback = new Map();
+
+export async function rememberPdfText(tab, text) {
+    const key = pdfSessionKey(tab.id);
+    const route = await localPdfRoute(tab.id, localPdfUrl(tab.url));
+    if (globalThis.chrome?.tabs?.get && !await pdfWindowSource(chrome, route)) {
+        throw new Error('The original PDF is no longer open.');
+    }
+    try {
+        await chrome.storage.session.set({ [key]: { route, text } });
+        fallback.delete(key);
+    } catch {
+        // Very long papers can exceed the browser's session storage quota.
+        fallback.clear();
+        fallback.set(key, { route, text });
+    }
+}
+
+export async function pdfSessionText(tab) {
+    const key = pdfSessionKey(tab.id);
+    const entry = fallback.get(key) ?? (await globalThis.chrome?.storage?.session?.get(key).catch(() => null))?.[key];
+    if (!entry) return null;
+    const route = await localPdfRoute(tab.id, localPdfUrl(tab.url));
+    return entry.route === route ? entry.text : null;
 }
