@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { desktopBrowserStore } from '../../platform/desktop-browser.js';
-import { canReadLocalPdfs, isExtensionLocalPdf, localPdfName, pdfSessionText } from '../../platform/local-pdf.js';
+import { createPdfSourceLoader, isPdfSource } from '../../runtime/webpage/pdf-sources.js';
 import { browserAdapter, isExtensionEnvironment } from '../../utils/storage-adapter.js';
 import { getEnabledTabsContent, getWebpageSourceTabs } from '../../runtime/webpage/webpage-context.js';
 import {
@@ -37,6 +37,9 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
         }
         const context = { chatId, active: true, load: 0, mutation: 0, pending: 0, snapshotTimer: null };
         owner.current = context;
+        context.pdfs = createPdfSourceLoader(() => {
+            if (context.active && !context.pending) void context.refresh();
+        });
         context.refreshSnapshot = () => {
             if (!available || !context.active) return;
             clearTimeout(context.snapshotTimer);
@@ -89,6 +92,7 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                     currentTab,
                     tabs: allTabs,
                     initialize: autoAddCurrentPage,
+                    deferAutomatic: isPdfSource(currentTab),
                 });
                 const visibleUrls = new Set(allTabs.map((item) => webpageCacheIdentity(item)).filter(Boolean));
                 const cachedTabs = cachedPages
@@ -102,20 +106,16 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                         cached: true,
                         tabId: page.tabId,
                     }));
-                const tabs = getWebpageSourceTabs([...allTabs, ...cachedTabs], switches);
+                const tabs = getWebpageSourceTabs([...allTabs, ...cachedTabs]);
                 const sourceSwitches = { ...switches };
                 const cachedUrls = new Set(cachedPages.map((page) => webpageCacheIdentity(page)).filter(Boolean));
                 for (const item of tabs) {
                     if (cachedUrls.has(webpageCacheIdentity(item))) sourceSwitches[item.id] = true;
                 }
-                const canReadFiles = tabs.some(isExtensionLocalPdf) && await canReadLocalPdfs();
-                for (const [i, item] of tabs.entries()) {
-                    if (item.cached || !isExtensionLocalPdf(item)) continue;
-                    const saved = cachedUrls.has(webpageCacheIdentity(item));
-                    const visible = sourceSwitches[item.id] || item.id === tab?.id;
-                    const needsFile = visible && !saved && !canReadFiles && !(await pdfSessionText(item));
-                    tabs[i] = { ...item, title: localPdfName(item), needsFile };
-                }
+                const pdfTexts = await context.pdfs.prepare({
+                    tabs, switches: sourceSwitches, saved: cachedUrls, current, currentTabId: tab?.id,
+                });
+                if (!current()) return;
                 const groupIds = [...new Set(tabs.map((tab) => tab.groupId).filter((id) => id >= 0))];
                 const groups = await browserAdapter.getTabGroupsByIds(groupIds).catch(() => ({}));
                 if (current()) {
@@ -125,6 +125,7 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                         current: tabs.find((item) => item.id === tab?.id) || null,
                         groups,
                         switches: sourceSwitches,
+                        pdfTexts,
                         loading: false,
                         error: null,
                     };
@@ -179,6 +180,8 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
         context.refreshSnapshot();
         return () => {
             context.active = false;
+            context.pdfs.clear();
+            if (cache.current.get(chatId)?.pdfTexts?.size) cache.current.delete(chatId);
             clearTimeout(context.snapshotTimer);
             if (owner.current === context) owner.current = null;
             unsubscribe();
@@ -198,9 +201,10 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
             const cachedOnlyTabs = tabs.filter((tab) => tab.cached);
             const realTabs = tabs.filter((tab) => !tab.cached && Number.isSafeInteger(Number(tab.id)));
             const patch = Object.fromEntries([
-                ...realTabs.map((tab) => [tab.id, value]),
+                ...realTabs.filter((tab) => !value || !isPdfSource(tab)).map((tab) => [tab.id, value]),
                 ...cachedOnlyTabs.map((tab) => [tab.id, value]),
             ]);
+            if (value) context.pdfs.retry(realTabs);
             context.mutation++;
             context.pending++;
             setData((previous) => {
@@ -226,7 +230,7 @@ export function useWebpageSources(chatId, menuOpen, autoAddCurrentPage = false) 
                 return false;
             } finally {
                 context.pending--;
-                if (context.active && !context.pending) void context.refresh();
+                if (context.active && !context.pending) await context.refresh();
             }
         },
         [chatId]

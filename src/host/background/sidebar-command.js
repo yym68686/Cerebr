@@ -48,7 +48,7 @@ function createChromePanelHandler(api) {
 // Gecko requires a synchronous decision inside the click/shortcut handler.
 // Remember the main document's MIME type for URLs such as /pdf/1234.5678.
 // The viewer icon and pathname also work for tabs opened before the extension.
-function createGeckoPdfDetector(api) {
+export function createPdfDetector(api) {
     const documents = new Map();
     api.webRequest?.onResponseStarted?.addListener(
         ({ tabId, url, responseHeaders, statusCode }) => {
@@ -75,9 +75,10 @@ function createGeckoPdfDetector(api) {
     };
 }
 
-export function createSidebarCommandHandler({ api, appUrl, isTabConnected, reinjectContentScript }) {
+export function createSidebarCommandHandler({
+    api, appUrl, isTabConnected, reinjectContentScript, isPdf = createPdfDetector(api),
+}) {
     const chromePanel = createChromePanelHandler(api);
-    const geckoPdf = api.sidebarAction?.toggle && createGeckoPdfDetector(api);
     const openPreview = createLocalPdfViewer(api, appUrl);
     const hideFloatingPanel = (tab) => {
         void api.tabs.sendMessage(tab.id, { type: 'HIDE_FLOATING_PANEL' }).catch(() => {});
@@ -89,7 +90,7 @@ export function createSidebarCommandHandler({ api, appUrl, isTabConnected, reinj
         const newChat = type === 'NEW_CHAT';
         const localPdf = localPdfUrl(tab.url);
         if (type === 'PREVIEW_PDF') return openPreview(tab);
-        if (geckoPdf) {
+        if (api.sidebarAction?.toggle) {
             const panel = api.extension.getViews({ type: 'sidebar', windowId: tab.windowId })[0];
             if (newChat && panel) return panel.dispatchEvent(new panel.Event('cerebr:newChat'));
             if (!newChat && localPdf && info?.modifiers?.includes('Shift')) {
@@ -97,7 +98,7 @@ export function createSidebarCommandHandler({ api, appUrl, isTabConnected, reinj
                 return openPreview(tab);
             }
             // The built-in Firefox/Zen PDF viewer cannot host an injected panel.
-            if (localPdf || geckoPdf(tab)) {
+            if (localPdf || isPdf(tab)) {
                 if (!newChat) return api.sidebarAction.toggle();
                 return;
             }

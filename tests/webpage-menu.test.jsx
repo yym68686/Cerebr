@@ -55,6 +55,9 @@ import { useWebpageSources } from '../src/app/hooks/useWebpageSources.js';
 import { useComposerDraft } from '../src/app/hooks/useComposerDraft.js';
 import { uiStore } from '../src/app/state/ui-store.js';
 import { desktopBrowserStore } from '../src/platform/desktop-browser.js';
+vi.mock('../src/runtime/input/pdf-reader.js', () => ({ readPdf: vi.fn(), readPdfBlob: vi.fn() }));
+import { readPdf, readPdfBlob } from '../src/runtime/input/pdf-reader.js';
+import { rememberPdfText } from '../src/platform/local-pdf.js';
 import { getEnabledTabsContent } from '../src/runtime/webpage/webpage-context.js';
 import { getCachedWebpagesForChat, webpagePreferenceKey } from '../src/utils/webpage-switches.js';
 import { applyRemoteRecord, replicaRecord } from '../src/runtime/sync/replica.js';
@@ -76,7 +79,7 @@ function Composer({ chatId = 'a', autoAddCurrentPage = false }) {
     latest = sources;
     return (
         <div id="input-container" data-composer className={draft.expanded ? 'is-expanded' : ''}>
-            <ComposerSources sources={sources} onManage={events.openSources} onChoosePdf={actions.choosePdf} />
+            <ComposerSources sources={sources} onManage={events.openSources} />
             <div data-composer-attachments />
             <div ref={rowRef}>
                 <button id="settings-button" {...events.button} />
@@ -207,29 +210,136 @@ afterEach(async () => {
 });
 
 describe('Prompt Bar source picker', () => {
-    it('adds the local PDF to a new Gecko chat and offers file access from the chip and menu', async () => {
+    it('keeps unreadable Gecko PDFs out of the composer and sends normally until a file is supplied', async () => {
         vi.stubGlobal('location', { protocol: 'moz-extension:' });
+        const session = {};
+        vi.stubGlobal('chrome', { storage: { session: {
+            get: async () => session,
+            set: async (patch) => Object.assign(session, patch),
+        } } });
         const pdf = { ...tabs[0], url: 'file:///tmp/article.PDF#page=2', title: 'Journal title' };
         browserAdapter.getAllTabs.mockResolvedValue([pdf, tabs[1]]);
         browserAdapter.getCurrentTab.mockResolvedValue({ ...pdf, url: 'file://' });
         state.messages = [];
         await render('a', true);
-        expect(latest.selected).toEqual([{ ...pdf, title: 'article.PDF', needsFile: true }]);
-        expect(host.querySelector('.composer-source-title').textContent).toContain('article.PDF');
-        await click('.composer-source-title');
-        expect(actions.choosePdf).toHaveBeenCalledWith(latest.current);
+        expect(latest.selected).toEqual([]);
+        expect(latest.current).toMatchObject({ title: 'article.PDF', needsFile: true });
+        expect(host.querySelector('.composer-source-title')).toBeNull();
+        expect(await getEnabledTabsContent('a', { pdfTexts: latest.pdfTexts })).toBeNull();
+        expect(browserAdapter.sendMessage).not.toHaveBeenCalled();
+        expect(state.memory.cerebr_webpage_switches_v1_a).toEqual({});
+        expect(state.memory.cerebr_webpage_selection_v1_a.urls).toEqual({});
+        expect(readPdfBlob).not.toHaveBeenCalled();
         await click('#settings-button');
         expect(host.querySelector('#composer-current-page').textContent).toContain('composer_attach_local_pdf');
         await click('#composer-current-page');
+        expect(actions.choosePdf).toHaveBeenCalledWith(latest.current);
+        await click('#webpage-qa');
+        expect(host.querySelector('[aria-label="article.PDF"]').checked).toBe(false);
+        await check('article.PDF');
         expect(actions.choosePdf).toHaveBeenCalledTimes(2);
-        await click('.composer-source-remove');
-        expect(await getEnabledTabsContent('a')).toBeNull();
-        expect(browserAdapter.sendMessage).not.toHaveBeenCalled();
+        expect(latest.selected).toEqual([]);
+        await check('Beta');
+        const normal = await getEnabledTabsContent('a', { pdfTexts: latest.pdfTexts });
+        expect(normal.pages.map((page) => page.url)).toEqual([tabs[1].url]);
+
+        await rememberPdfText(pdf, 'Actual paper text');
+        await act(async () => { await latest.toggle([latest.current], true); await settleIO(); });
+        expect(latest.selected[0].title).toBe('article.PDF');
+        expect(host.querySelector('.composer-source-title').textContent).toBe('article.PDF');
         await render('b', true);
-        expect(latest.selected[0]).toMatchObject({ id: pdf.id, needsFile: true });
+        expect(latest.selected[0]).toMatchObject({ id: pdf.id, title: 'article.PDF' });
+        await click('.composer-source-remove');
+        expect(latest.selected).toEqual([]);
         browserAdapter.getCurrentTab.mockResolvedValue(tabs[1]);
         await act(async () => { await latest.refresh(); await settleIO(); });
         expect(latest.selected).toEqual([tabs[1]]);
+    });
+
+    it.each([
+        ['chrome-extension:', 'file:///tmp/article.pdf#page=2'],
+        ['moz-extension:', 'https://example.org/pdf/123#page=3'],
+    ])('shows only parsed PDFs in %s and sends the same text without reading again', async (protocol, url) => {
+        vi.stubGlobal('location', { protocol });
+        vi.stubGlobal('chrome', { extension: { isAllowedFileSchemeAccess: async () => true } });
+        const pdf = { ...tabs[0], url, isPdf: true };
+        browserAdapter.getAllTabs.mockResolvedValue([pdf]);
+        browserAdapter.getCurrentTab.mockResolvedValue(pdf);
+        state.messages = [];
+        const pending = Promise.withResolvers();
+        readPdfBlob.mockResolvedValue(new Blob());
+        readPdf.mockReturnValue(pending.promise);
+        await render('a', true);
+        expect(latest.selected).toEqual([]);
+        expect(await getEnabledTabsContent('a', { pdfTexts: latest.pdfTexts })).toBeNull();
+        expect(readPdfBlob).toHaveBeenCalledWith(url.split('#')[0], expect.any(AbortSignal));
+        await act(async () => { pending.resolve('Paper contents'); await settleIO(); });
+        expect(latest.selected).toHaveLength(1);
+        expect(await getCachedWebpagesForChat('a')).toEqual([]);
+        await act(async () => {
+            const info = await getEnabledTabsContent('a', { pdfTexts: latest.pdfTexts });
+            expect(info.pages[0].content).toBe('Paper contents');
+            await settleIO();
+        });
+        expect(readPdf).toHaveBeenCalledTimes(1);
+        expect(browserAdapter.sendMessage).not.toHaveBeenCalled();
+        expect((await getEnabledTabsContent('a')).pages[0].content).toBe('Paper contents');
+        await click('.composer-source-remove');
+        expect(await getEnabledTabsContent('a', { pdfTexts: latest.pdfTexts })).toBeNull();
+    });
+
+    it('does not show or retry failed automatic reads, even for a previously selected tab', async () => {
+        vi.stubGlobal('location', { protocol: 'chrome-extension:' });
+        vi.stubGlobal('chrome', { extension: { isAllowedFileSchemeAccess: async () => true } });
+        const pdf = { ...tabs[0], url: 'file:///tmp/broken.pdf' };
+        state.memory.cerebr_webpage_switches_v1_a = { 1: true };
+        browserAdapter.getAllTabs.mockResolvedValue([pdf]);
+        browserAdapter.getCurrentTab.mockResolvedValue(pdf);
+        readPdfBlob.mockRejectedValue(new Error('unreadable'));
+        await render();
+        await act(async () => { await latest.refresh(); await settleIO(); });
+        expect(latest.selected).toEqual([]);
+        expect(latest.current.needsFile).toBe(true);
+        expect(await getEnabledTabsContent('a', { pdfTexts: latest.pdfTexts })).toBeNull();
+        expect(readPdfBlob).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a failed online PDF out of the request and allows an explicit retry', async () => {
+        vi.stubGlobal('location', { protocol: 'moz-extension:' });
+        const pdf = { ...tabs[0], url: 'https://example.org/article.pdf' };
+        browserAdapter.getAllTabs.mockResolvedValue([pdf]);
+        browserAdapter.getCurrentTab.mockResolvedValue(pdf);
+        state.messages = [];
+        readPdfBlob.mockResolvedValue(new Blob());
+        readPdf.mockRejectedValueOnce(new Error('invalid')).mockResolvedValue('Recovered paper');
+        await render('a', true);
+        expect(latest.selected).toEqual([]);
+        expect(await getEnabledTabsContent('a', { pdfTexts: latest.pdfTexts })).toBeNull();
+        expect(state.memory.cerebr_webpage_switches_v1_a).toEqual({});
+        await click('#settings-button');
+        expect(readPdf).toHaveBeenCalledTimes(1);
+        await click('#composer-current-page');
+        expect(latest.selected).toEqual([pdf]);
+        expect(readPdf).toHaveBeenCalledTimes(2);
+    });
+
+    it('discards an unfinished PDF when the tab navigates to another document', async () => {
+        vi.stubGlobal('location', { protocol: 'moz-extension:' });
+        const pdf = { ...tabs[0], url: 'https://example.org/article.pdf' };
+        browserAdapter.getAllTabs.mockResolvedValue([pdf]);
+        browserAdapter.getCurrentTab.mockResolvedValue(pdf);
+        state.messages = [];
+        const pending = Promise.withResolvers();
+        readPdfBlob.mockResolvedValue(new Blob());
+        readPdf.mockReturnValue(pending.promise);
+        await render('a', true);
+        browserAdapter.getAllTabs.mockResolvedValue([tabs[0]]);
+        browserAdapter.getCurrentTab.mockResolvedValue(tabs[0]);
+        await act(async () => { await latest.refresh(); await settleIO(); });
+        expect(readPdfBlob.mock.calls[0][1].aborted).toBe(true);
+        await act(async () => { pending.resolve('Old text'); await settleIO(); });
+        expect(latest.selected).toEqual([tabs[0]]);
+        expect(latest.pdfTexts.size).toBe(0);
     });
 
     it('shows both same-URL tabs and keeps their cached chips independent on the web', async () => {

@@ -2,9 +2,9 @@ import { t } from '../../utils/i18n.js';
 import { appAssetUrl } from '../../platform/assets.js';
 import { PDF_MAX_BYTES, PDF_TIMEOUT_MS } from './pdf-limits.js';
 
-export async function readLocalPdfBlob(url, signal) {
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error('Local PDF is unavailable');
+export async function readPdfBlob(url, signal) {
+    const response = await fetch(url, { signal, credentials: 'include' });
+    if (!response.ok) throw new Error('PDF is unavailable');
     if (Number(response.headers.get('Content-Length')) > PDF_MAX_BYTES) {
         void response.body?.cancel().catch(() => {});
         throw new Error('pdf_too_large');

@@ -30,7 +30,7 @@ import { attachChatSelectAll } from './chat-selection.js';
 import { getDraftImageTags } from '../runtime/input/draft-attachments.js';
 import { openImagePreview } from './state/image-preview.js';
 
-export function createSession({ messageInput, chatContainer, getPdfSource }) {
+export function createSession({ messageInput, chatContainer, getPdfSource, getPdfTexts }) {
     const detachSidebarDrag = attachSidebarDrag(chatContainer);
     const detachSelectAll = attachChatSelectAll(
         chatContainer,
@@ -199,6 +199,7 @@ export function createSession({ messageInput, chatContainer, getPdfSource }) {
         editor,
         getSelectedApiConfig,
         getWebpageInfo: (id) => getEnabledTabsContent(id, {
+            pdfTexts: getPdfTexts?.(id),
             cachedOnly: !isExtensionEnvironment && !desktopBrowserStore.getSnapshot().session,
         }),
         getUserLanguage: () => navigator.language,

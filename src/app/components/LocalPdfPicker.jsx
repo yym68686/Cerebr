@@ -1,4 +1,4 @@
-import { readLocalPdfBlob } from '../../runtime/input/pdf-reader.js';
+import { readPdfBlob } from '../../runtime/input/pdf-reader.js';
 import { useEffect, useState } from 'react';
 import { isPdf, PDF_MAX_BYTES } from '../../runtime/input/pdf-limits.js';
 import { t } from '../../utils/i18n.js';
@@ -12,7 +12,7 @@ export function LocalPdfPicker({ url, onLoad }) {
         if (!directUrl) return;
         const controller = new AbortController();
         const { signal } = controller;
-        void readLocalPdfBlob(directUrl, signal).then((blob) => {
+        void readPdfBlob(directUrl, signal).then((blob) => {
             if (!signal.aborted) onLoad(blob);
         }).catch((error) => {
             if (!signal.aborted && error.message === 'pdf_too_large') setError('pdf_too_large');

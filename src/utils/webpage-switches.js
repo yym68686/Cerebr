@@ -81,7 +81,8 @@ function enqueueCacheWrite(chatId, write) {
 export async function getCachedWebpagesForChat(chatId) {
     if (!chatId) return [];
     await pendingCacheWrites.get(chatId)?.catch(() => {});
-    return readCachedWebpageSources(await webpageDb(chatId), chatId);
+    const pages = await readCachedWebpageSources(await webpageDb(chatId), chatId);
+    return pages.filter((page) => page.content.trim());
 }
 
 export async function saveCachedWebpagesForChat(chatId, pages, revisions = null) {
@@ -261,7 +262,9 @@ function enqueueWrite(chatId, write) {
     return pending;
 }
 
-export async function getWebpageSwitchesForChat(chatId, { currentTab, tabs = [], initialize = false } = {}) {
+export async function getWebpageSwitchesForChat(chatId, {
+    currentTab, tabs = [], initialize = false, deferAutomatic = false,
+} = {}) {
     if (!chatId) return {};
     // Desktop can select pages explicitly; only the extension auto-adds its current page.
     if(globalThis.cerebrDesktop)return desktopBrowserRequest({type:'GET_WEBPAGE_SWITCHES',chatId,initialize:false});
@@ -282,6 +285,7 @@ export async function getWebpageSwitchesForChat(chatId, { currentTab, tabs = [],
                     selection.urls[tab.id] = webpageCacheIdentity(tab);
                 }
             }
+            let pendingTabId;
             if (initialize && (selection.autoFollow || !existing)) {
                 selection.autoFollow = true;
                 const identity = currentIdentity;
@@ -294,13 +298,15 @@ export async function getWebpageSwitchesForChat(chatId, { currentTab, tabs = [],
                 if (identity && currentTab.id != null) {
                     const automatic = !Object.hasOwn(switches, currentTab.id) ||
                         previous?.id === currentTab.id && previous.url === identity;
-                    if (!Object.hasOwn(switches, currentTab.id)) {
-                        // Removing a source belongs to this chat. Legacy URL
-                        // preferences must not suppress the default in new chats.
-                        switches[currentTab.id] = true;
+                    if (deferAutomatic && !Object.hasOwn(switches, currentTab.id)) {
+                        // Let the composer try reading a PDF without saving a selection
+                        // (or a local path) in a chat that may never use the file.
+                        pendingTabId = currentTab.id;
+                    } else {
+                        switches[currentTab.id] ??= true;
+                        selection.urls[currentTab.id] = identity;
+                        if (automatic) selection.automatic = { id: currentTab.id, url: identity };
                     }
-                    selection.urls[currentTab.id] = identity;
-                    if (automatic) selection.automatic = { id: currentTab.id, url: identity };
                 }
             }
             const switchesChanged = JSON.stringify(normalizeSwitches(existing)) !== JSON.stringify(switches);
@@ -311,7 +317,7 @@ export async function getWebpageSwitchesForChat(chatId, { currentTab, tabs = [],
                 });
                 if (switchesChanged) changed(chatId);
             }
-            return switches;
+            return pendingTabId == null ? switches : { ...switches, [pendingTabId]: true };
         });
     }
     // Sending immediately after toggling must include all already queued changes.

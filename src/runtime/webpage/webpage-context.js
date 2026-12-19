@@ -1,5 +1,5 @@
-import { readLocalPdfBlob, readPdf } from '../input/pdf-reader.js';
-import { canReadLocalPdfs, isExtensionLocalPdf, localPdfName, localPdfUrl, pdfSessionText } from '../../platform/local-pdf.js';
+import { isPdfSource, pdfSourceKey } from './pdf-sources.js';
+import { localPdfName } from '../../platform/local-pdf.js';
 import { storageAdapter, browserAdapter } from '../../utils/storage-adapter.js';
 import { chatManager } from '../../domain/chat/chat-store.js';
 import { t } from '../../utils/i18n.js';
@@ -102,7 +102,7 @@ async function mapWithConcurrency(items, limit, mapper) {
     return results;
 }
 
-export async function getEnabledTabsContent(chatId = chatManager.currentChatId, { cachedOnly = false } = {}) {
+export async function getEnabledTabsContent(chatId = chatManager.currentChatId, { cachedOnly = false, pdfTexts } = {}) {
     const browserSession=desktopBrowserStore.getSnapshot().session;
     const browserSessionIsCurrent = () =>
         !globalThis.cerebrDesktop ||
@@ -135,9 +135,10 @@ export async function getEnabledTabsContent(chatId = chatManager.currentChatId, 
     let switches;
     try {
         switches = await getWebpageSwitchesForChat(activeChatId, {
-            currentTab: allTabs.find((tab) => tab.id === currentTab?.id) || currentTab,
+            currentTab,
             tabs: allTabs,
             initialize,
+            deferAutomatic: isPdfSource(currentTab) && !pdfTexts?.has(pdfSourceKey(currentTab)),
         });
     } catch (error) {
         if (cachedPages.length) return cachedContext(currentTab);
@@ -149,13 +150,14 @@ export async function getEnabledTabsContent(chatId = chatManager.currentChatId, 
     const finalTabs = getWebpageSourceTabs(allTabs, switches);
 
     const currentTabId = currentTab?.id;
-    // A local PDF reader can report tab updates while the user scrolls. Reuse
-    // the conversation's saved text until the next explicit question.
-    const selectedTabs = finalTabs.filter(
-        (tab) => cachedOnly
-            ? !/^file:\/\/[^?#]*\.pdf(?:[?#]|$)/i.test(tab.url) && cachedByUrl.has(webpageCacheIdentity(tab))
-            : switches[tab.id] === true || cachedByUrl.has(webpageCacheIdentity(tab))
-    );
+    // PDF selection is only an intent. Send exactly the text ready in the
+    // composer at submit time, without waiting for or retrying a failed read.
+    const selectedTabs = finalTabs.filter((tab) => {
+        const cached = cachedByUrl.has(webpageCacheIdentity(tab));
+        if (isPdfSource(tab)) return !cachedOnly && !cached && switches[tab.id] && pdfTexts?.has(pdfSourceKey(tab));
+        if (cachedOnly) return cached && !/^file:\/\/[^?#]*\.pdf(?:[?#]|$)/i.test(tab.url);
+        return switches[tab.id] === true || cached;
+    });
     const cacheRevisions = new Map(await Promise.all(
         selectedTabs.map(async (tab) => [
             webpageCacheIdentity(tab),
@@ -171,14 +173,9 @@ export async function getEnabledTabsContent(chatId = chatManager.currentChatId, 
             // queued PING. Reloading here used to interrupt SPAs and discard the
             // recovery path after an arbitrary one-second delay.
             const cachedPage = cachedByUrl.get(webpageCacheIdentity(tab));
-            const localPdf = isExtensionLocalPdf(tab);
-            if (localPdf && cachedPage) return null;
             let pageData;
-            if (localPdf) {
-                const content = await pdfSessionText(tab) || (await canReadLocalPdfs()
-                    ? await readPdf(await readLocalPdfBlob(localPdfUrl(tab.url).href))
-                    : null);
-                pageData = { title: localPdfName(tab), content };
+            if (isPdfSource(tab)) {
+                pageData = { title: localPdfName(tab) || tab.title, content: pdfTexts.get(pdfSourceKey(tab)) };
             } else {
                 pageData = await browserAdapter.sendMessage({
                     type: 'GET_PAGE_CONTENT_FROM_SIDEBAR',
@@ -291,12 +288,9 @@ export async function getEnabledTabsContent(chatId = chatManager.currentChatId, 
         throw new Error('Browser extension disconnected during page extraction');
     }
     if (failedTabs.length) {
-        const missingPdf = failedTabs.find(isExtensionLocalPdf);
         throw createChatError(
             'WEBPAGE_CONTEXT_INCOMPLETE',
-            missingPdf && !(await canReadLocalPdfs())
-                ? t('pdf_choose_matching', [localPdfName(missingPdf)])
-                : t('webpage_context_incomplete', [failedTabs.map((tab) => tab.title || tab.url).join('、')]),
+            t('webpage_context_incomplete', [failedTabs.map((tab) => tab.title || tab.url).join('、')]),
             { failedTabs: failedTabs.map(({ id, title, url }) => ({ id, title, url })) }
         );
     }

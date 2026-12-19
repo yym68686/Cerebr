@@ -26,7 +26,7 @@ function hostname(url) {
     }
 }
 
-export function WebpageMenu({ sources, onBack, onDone, onSelected }) {
+export function WebpageMenu({ sources, onBack, onDone, onSelected, onChoosePdf }) {
     const searchRef = useRef(null),
         listRef = useRef(null);
     const [search, setSearch] = useState(''),
@@ -122,8 +122,9 @@ export function WebpageMenu({ sources, onBack, onDone, onSelected }) {
                     count += shown.length;
                     if (!shown.length) return null;
                     const isCollapsed = !query && (collapsed[id] ?? group?.collapsed ?? false);
-                    const all = shown.every(enabled),
-                        some = shown.some(enabled);
+                    const selectable = shown.filter((tab) => !tab.needsFile);
+                    const all = selectable.every(enabled),
+                        some = selectable.some(enabled);
                     return (
                         <div className="composer-picker-group" key={id}>
                             {hasGroups && (
@@ -139,12 +140,12 @@ export function WebpageMenu({ sources, onBack, onDone, onSelected }) {
                                         <span>{title}</span>
                                         <span>{shown.length}</span>
                                     </button>
-                                    <Selection
+                                    {!!selectable.length && <Selection
                                         label={t('composer_select_group', [title])}
                                         checked={all}
                                         mixed={!all && some}
-                                        onChange={(value) => void toggle(shown, value)}
-                                    />
+                                        onChange={(value) => void toggle(selectable, value)}
+                                    />}
                                 </div>
                             )}
                             <div hidden={hasGroups && isCollapsed}>
@@ -169,7 +170,7 @@ export function WebpageMenu({ sources, onBack, onDone, onSelected }) {
                                         <Selection
                                             label={tab.title || tab.url}
                                             checked={enabled(tab)}
-                                            onChange={(value) => void toggle([tab], value)}
+                                            onChange={(value) => tab.needsFile ? onChoosePdf(tab) : void toggle([tab], value)}
                                         />
                                     </label>
                                 ))}

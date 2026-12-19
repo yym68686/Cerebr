@@ -169,6 +169,7 @@ export function ComposerMenu({ ui, sources, events, onAddImages, onChoosePdf, on
             </div>
             {ui.menu && choosingSources && (
                 <WebpageMenu
+                    onChoosePdf={onChoosePdf}
                     sources={sources}
                     onBack={events.back}
                     onSelected={focusEditor}

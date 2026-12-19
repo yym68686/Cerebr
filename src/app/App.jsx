@@ -119,10 +119,14 @@ export function App({ localPdf }) {
         const next = createSession({
             messageInput: inputRef.current,
             chatContainer: chatRef.current,
+            getPdfTexts(id) {
+                const sources = sourcesRef.current;
+                return sources.chatId === id ? sources.pdfTexts : undefined;
+            },
             getPdfSource(file) {
-                const { current, switches, refresh } = sourcesRef.current;
-                if (current?.needsFile && switches[current.id] && current.title.normalize() === file.name.normalize())
-                    return { tab: current, refresh };
+                const { current, toggle } = sourcesRef.current;
+                if (current?.needsFile && current.title.normalize() === file.name.normalize())
+                    return { tab: current, refresh: () => toggle([current], true) };
             },
         });
         sessionRef.current = next;
@@ -388,7 +392,7 @@ export function App({ localPdf }) {
                 data-composer
                 className={`${ui.editing ? 'is-editing-message' : ''}${draft.expanded ? ' is-expanded' : ''}`}
             >
-                <ComposerSources sources={sources} onChoosePdf={choosePdf} onManage={settingsMenuEvents.openSources} />
+                <ComposerSources sources={sources} onManage={settingsMenuEvents.openSources} />
                 <ComposerFiles files={draft.textFiles} pending={draft.pendingFiles} inputRef={inputRef} />
                 <ComposerQuotes quotes={draft.quotes} inputRef={inputRef} />
                 <div
@@ -414,7 +418,7 @@ export function App({ localPdf }) {
                         }
                         void session?.addFiles([file], {
                             tab,
-                            refresh: sources.switches[tab.id] ? sources.refresh : () => sources.toggle([tab], true),
+                            refresh: () => sources.toggle([tab], true),
                         });
                     }}
                 />

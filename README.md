@@ -69,7 +69,7 @@ Born from a need for a clean, efficient browser AI assistant, Cerebr stands out 
    - Automatically identify and extract current page content
    - Support intelligent PDF file Q&A
    - Chrome opens an in-page floating window on PDFs by default. For local PDFs, enable **Allow access to file URLs** for Cerebr. The built-in PDF viewer in Firefox and Zen always uses the native sidebar.
-   - Local PDFs stay in their original tab. New chats automatically show the filename above the input. In Zen and Firefox, click **Choose file** on the attachment or drag in the PDF. New chats can then reuse the extracted text for that tab. Click × to remove the attachment.
+   - New chats show a PDF above the input once its text is ready. If reading fails, you can still send messages. For a local PDF in Firefox or Zen, use **+ → Choose local PDF** or drag in the matching file. New chats in the same tab can reuse its text. Click × to remove the attachment.
    - For Selection Actions, choose the PDF preview in the **+** menu. Zen and Firefox also support Shift-clicking the extension button. Choose the same PDF if prompted and select text in the preview.
 
 ## 💡 Tips & Shortcuts

@@ -20,7 +20,7 @@ export function isExtensionLocalPdf(tab) {
 // Gecko blocks file: fetches in extension pages even with a host grant.
 export async function canReadLocalPdfs() {
     if (globalThis.location?.protocol !== 'chrome-extension:') return false;
-    return chrome.extension.isAllowedFileSchemeAccess().catch(() => false);
+    return globalThis.chrome?.extension?.isAllowedFileSchemeAccess?.().catch(() => false) ?? false;
 }
 
 // Bind the viewer to a specific document without putting a local path in its URL.

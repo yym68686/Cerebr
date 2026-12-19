@@ -7,7 +7,7 @@ const browserPageRequest = createBrowserPageRequests({ api: chrome, getPageConte
 const desktopSync = startExtensionSync({ browserRequest: browserPageRequest });
 import { extensionAssetPath } from '../../platform/assets.js';
 import { createTabConnection } from './tab-connection.js';
-import { createSidebarCommandHandler } from './sidebar-command.js';
+import { createPdfDetector, createSidebarCommandHandler } from './sidebar-command.js';
 import { readPanelMode, setPanelMode } from '../../platform/panel-mode.js';
 import { createBackgroundPluginRuntime } from '../../plugin/background/background-plugin-runtime.js';
 import { isPluginBridgeMessage } from '../../plugin/bridge/plugin-bridge.js';
@@ -241,7 +241,9 @@ const isTabConnected = tabConnection.isTabConnected;
 const reinjectContentScript = (tabId) =>
   tabConnection.reinjectContentScript(tabId, extensionAssetPath('content.js'));
 
+const isPdf = createPdfDetector(chrome);
 const handleTabCommand = createSidebarCommandHandler({
+  isPdf,
   api: globalThis.browser?.sidebarAction ? browser : chrome,
   appUrl: chrome.runtime.getURL(extensionAssetPath('index.html')),
   isTabConnected,
@@ -585,7 +587,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const tabs = await browserPageRequest(message);
-        sendResponse(tabs);
+        sendResponse(tabs.map(tab => ({ ...tab, isPdf: isPdf(tab) })));
       } catch (e) {
         console.error("Failed to get all tabs:", e);
         sendResponse(null);

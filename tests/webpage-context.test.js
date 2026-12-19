@@ -45,6 +45,7 @@ import {
     isNewWebpageConversation,
     getCachedWebpagesForChat,
 } from '../src/utils/webpage-switches.js';
+import { createPdfSourceLoader } from '../src/runtime/webpage/pdf-sources.js';
 import { rememberPdfText } from '../src/platform/local-pdf.js';
 import { callAPI } from '../src/runtime/chat/api-client.js';
 import { desktopBrowserStore } from '../src/platform/desktop-browser.js';
@@ -203,7 +204,7 @@ describe('Bilibili subtitles in persistent webpage context', () => {
 });
 
 describe('selected PDF context', () => {
-    it('requires a local file once, reuses its text across Gecko chats and omits the private path', async () => {
+    it('skips unreadable files, reuses supplied Gecko PDF text and omits private paths', async () => {
         vi.stubGlobal('location', { protocol: 'moz-extension:' });
         const session = {};
         vi.stubGlobal('chrome', { storage: { session: {
@@ -215,12 +216,18 @@ describe('selected PDF context', () => {
         state.messages = [];
         browserAdapter.getAllTabs.mockResolvedValue([pdf]);
         browserAdapter.getCurrentTab.mockResolvedValue({ ...pdf, url: 'file://' });
-        await expect(getEnabledTabsContent()).rejects.toThrow('pdf_choose_matching My Paper.pdf');
+        const read = async () => {
+            const pdfTexts = await createPdfSourceLoader(vi.fn()).prepare({
+                tabs: [pdf], switches: { 1: true }, saved: new Set(), current: () => true,
+            });
+            return getEnabledTabsContent(state.chatId, { pdfTexts });
+        };
+        expect(await read()).toBeNull();
         await rememberPdfText(pdf, 'Local reference contents');
-        expect((await getEnabledTabsContent()).pages[0].content).toBe('Local reference contents');
+        expect((await read()).pages[0].content).toBe('Local reference contents');
         state.chatId = 'another';
         pdf.url = pdf.url.replace('page=1', 'page=7');
-        const webpageInfo = await getEnabledTabsContent();
+        const webpageInfo = await read();
         expect(webpageInfo.pages).toHaveLength(1);
         expect(webpageInfo.pages[0]).toMatchObject({ title: 'My Paper.pdf', isCurrent: true });
         const fetchMock = vi.fn(async () => new Response('data: [DONE]\n\n', {
@@ -237,7 +244,7 @@ describe('selected PDF context', () => {
         expect(prompt).not.toContain('/Users/private');
         state.chatId = 'different';
         pdf.url = pdf.url.replace('private', 'other');
-        await expect(getEnabledTabsContent()).rejects.toThrow('pdf_choose_matching');
+        expect(await read()).toBeNull();
         expect(browserAdapter.sendMessage).not.toHaveBeenCalled();
     });
 
