@@ -438,8 +438,6 @@ export function createSession({ messageInput, chatContainer, getPdfSource }) {
         const params = new URLSearchParams(location.search);
         const receive = (message, sender) => {
             if (sender.id !== chrome.runtime.id || sender.tab) return;
-            if (message.type === 'PDF_WINDOW_NEW_CHAT' && message.route && params.get('pdfWindow') === message.route)
-                void newChat();
             if (message.type === 'PANEL_NEW_CHAT' && params.has('panel'))
                 void chrome.windows.getCurrent().then((win) => {
                     if (!disposed && win.id === message.windowId) void newChat();

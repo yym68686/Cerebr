@@ -37,7 +37,7 @@ export async function localPdfFromOpener(api, route) {
         const view = await api.tabs.getCurrent();
         const tabId = Number(match[1]);
         if (view?.openerTabId !== tabId) return null;
-        const tab = await pdfWindowSource(api, route);
+        const tab = await resolvePdfTab(api, route);
         if (!tab) return null;
         const params = new URLSearchParams(new URL(tab.url).hash.slice(1));
         const page = Number(params.get('page'));
@@ -61,7 +61,7 @@ export function localPdfName(tab) {
     }
 }
 
-export async function pdfWindowSource(api, route) {
+async function resolvePdfTab(api, route) {
     const match = /^(\d+)-[a-f\d]{64}$/.exec(route);
     if (!match) return null;
     try {
@@ -81,7 +81,7 @@ const fallback = new Map();
 export async function rememberPdfText(tab, text) {
     const key = pdfSessionKey(tab.id);
     const route = await localPdfRoute(tab.id, localPdfUrl(tab.url));
-    if (globalThis.chrome?.tabs?.get && !await pdfWindowSource(chrome, route)) {
+    if (globalThis.chrome?.tabs?.get && !await resolvePdfTab(chrome, route)) {
         throw new Error('The original PDF is no longer open.');
     }
     try {

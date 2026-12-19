@@ -39,6 +39,7 @@
   "composer_remove_file": { "message": "移除 $1" },
   "composer_download_file": { "message": "下载 $1" },
   "composer_add_files": { "message": "添加图片或文件" },
+  "preferences_pdf_sidebar_hint": { "message": "内置 PDF 阅读器始终使用侧栏。" },
   "preferences_panel_mode": { "message": "默认打开方式" },
   "preferences_panel_floating": { "message": "悬浮窗" },
   "preferences_panel_sidebar": { "message": "侧栏" },

@@ -39,6 +39,7 @@
   "composer_remove_file": { "message": "移除 $1" },
   "composer_download_file": { "message": "下載 $1" },
   "composer_add_files": { "message": "新增圖片或檔案" },
+  "preferences_pdf_sidebar_hint": { "message": "內建 PDF 閱讀器一律使用側欄。" },
   "preferences_panel_mode": { "message": "預設開啟方式" },
   "preferences_panel_floating": { "message": "浮動視窗" },
   "preferences_panel_sidebar": { "message": "側欄" },

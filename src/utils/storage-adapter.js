@@ -1,4 +1,3 @@
-import { pdfWindowSource } from '../platform/local-pdf.js';
 import { isSyncedKey } from '../runtime/sync/protocol.js';
 import { desktopBrowserRequest, onDesktopBrowserEvent } from '../platform/desktop-browser.js';
 import { replicaRecord, upgradeReplica, writeLocal } from '../runtime/sync/replica.js';
@@ -390,10 +389,9 @@ export const browserAdapter = {
         if(globalThis.cerebrDesktop)return desktopBrowserRequest({type:'GET_CURRENT_TAB'});
         if (isExtensionEnvironment) {
             const topLevel = globalThis.window && window.parent === window;
-            const route = topLevel && new URLSearchParams(location.search).get('pdfWindow');
-            // Resolve a sidebar against its own window, even when a popup has focus.
-            const tab = route ? await pdfWindowSource(chrome, route)
-                : topLevel && chrome.tabs?.query ? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+            // Resolve a sidebar against its own window, even when another window has focus.
+            const tab = topLevel && chrome.tabs?.query
+                ? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
                 : await chrome.runtime.sendMessage({ type: "GET_CURRENT_TAB" });
             if (!tab?.url) return null;
 

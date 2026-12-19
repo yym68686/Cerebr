@@ -157,7 +157,10 @@ export function Preferences({ visible, onBack, saveDraft }) {
                 </div>
                 {panelSupported && (
                     <div className="preference-setting-row">
-                        <span id="panel-mode-label">{t('preferences_panel_mode')}</span>
+                        <div className="preference-setting-copy">
+                            <span id="panel-mode-label">{t('preferences_panel_mode')}</span>
+                            {globalThis.browser?.sidebarAction && <p>{t('preferences_pdf_sidebar_hint')}</p>}
+                        </div>
                         <div className="settings-segmented" role="group" aria-labelledby="panel-mode-label">
                             {['floating', 'sidebar'].map((mode) => (
                                 <button key={mode} type="button" data-panel-mode={mode}

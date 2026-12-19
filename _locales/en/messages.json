@@ -39,6 +39,7 @@
   "composer_remove_file": { "message": "Remove $1" },
   "composer_download_file": { "message": "Download $1" },
   "composer_add_files": { "message": "Add images or files" },
+  "preferences_pdf_sidebar_hint": { "message": "The built-in PDF viewer always uses the sidebar." },
   "preferences_panel_mode": { "message": "Open Cerebr in" },
   "preferences_panel_floating": { "message": "Floating window" },
   "preferences_panel_sidebar": { "message": "Sidebar" },

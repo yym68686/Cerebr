@@ -19,7 +19,8 @@ function setup(mode, chromium = false) {
     const api = {
         sidebarAction: { toggle: vi.fn(), close: vi.fn() },
         extension: { getViews: vi.fn(() => []) },
-        tabs: { query: vi.fn(async () => []), create: vi.fn(), sendMessage: vi.fn(async () => {}) },
+        webRequest: { onResponseStarted: { addListener: vi.fn() } },
+        tabs: { onRemoved: { addListener: vi.fn() }, query: vi.fn(async () => []), create: vi.fn(), sendMessage: vi.fn(async () => {}) },
     };
     if (chromium) {
         delete api.sidebarAction;
@@ -46,40 +47,63 @@ function setup(mode, chromium = false) {
 }
 
 describe('extension sidebar commands', () => {
-    it('opens a floating window bound to the PDF by default and toggles it without navigating', async () => {
-        const { api, handle } = setup();
-        api.windows = {
-            getAll: vi.fn(async () => []),
-            get: vi.fn(async () => ({ width: 1400, height: 900, left: 0, top: 0 })),
-            create: vi.fn(), remove: vi.fn(), update: vi.fn(),
-        };
-        api.runtime = { sendMessage: vi.fn() };
-        await handle(click, pdf);
-        const [{ url, type }] = api.windows.create.mock.calls[0];
-        expect(type).toBe('popup');
-        expect(url).toMatch(/index.html\?pdfWindow=7-[a-f0-9]{64}$/);
-        expect(api.tabs.create).not.toHaveBeenCalled();
-        expect(api.sidebarAction.toggle).not.toHaveBeenCalled();
-        api.windows.getAll.mockResolvedValue([{ id: 10, tabs: [{ url }] }]);
+    it.each([click, shortcut])('routes Chrome PDFs to the in-page floating panel by default for %s', async (type) => {
+        const { api, handle } = setup(null, true);
+        for (const url of [pdf.url, 'https://example.org/document.pdf#page=3']) {
+            await handle(type, { ...pdf, url });
+            expect(api.tabs.sendMessage).toHaveBeenLastCalledWith(pdf.id, { type });
+        }
         await handle('NEW_CHAT', pdf);
-        expect(api.runtime.sendMessage).toHaveBeenCalledWith({
-            type: 'PDF_WINDOW_NEW_CHAT', route: new URL(url).searchParams.get('pdfWindow'),
-        });
-        await handle(shortcut, { ...pdf, url: pdf.url.replace('page=2', 'page=4') });
-        expect(api.windows.remove).toHaveBeenCalledWith(10);
-        expect(api.windows.create).toHaveBeenCalledOnce();
+        expect(api.tabs.sendMessage).toHaveBeenLastCalledWith(pdf.id, { type: 'NEW_CHAT' });
+        expect(api.sidePanel.open).not.toHaveBeenCalled();
+        expect(api.tabs.create).not.toHaveBeenCalled();
     });
 
-    it('lets Chrome position the floating window if the requested bounds are off screen', async () => {
+    it('respects an explicit Chrome sidebar preference on local PDFs', async () => {
         const { api, handle } = setup(null, true);
-        api.windows = {
-            getAll: async () => [],
-            get: async () => ({ width: 1400, height: 900, left: 0, top: 0 }),
-            create: vi.fn().mockRejectedValueOnce(new Error('Invalid value for bounds.')),
-        };
+        await setPanelMode(api, 'sidebar');
         await handle(click, pdf);
-        expect(api.windows.create).toHaveBeenCalledTimes(2);
-        expect(api.windows.create.mock.calls[1][0]).not.toHaveProperty('left');
+        expect(api.sidePanel.open).toHaveBeenCalledWith({ windowId: pdf.windowId });
+        expect(api.tabs.sendMessage).toHaveBeenCalledWith(pdf.id, { type: 'HIDE_FLOATING_PANEL' });
+    });
+
+    it.each([undefined, 'floating', 'sidebar'])('forces the Gecko sidebar for PDFs with mode %s', async (mode) => {
+        const { api, handle, isTabConnected } = setup(mode);
+        for (const tab of [
+            pdf,
+            { ...page, url: 'https://example.org/Paper.PDF?dl=1#page=3' },
+            { ...page, url: 'https://example.org/paper/123', favIconUrl: 'chrome://global/skin/icons/pdf.svg' },
+        ]) {
+            for (const type of [click, shortcut]) {
+                const result = handle(type, tab);
+                expect(api.sidebarAction.toggle).toHaveBeenCalledOnce();
+                await result;
+                api.sidebarAction.toggle.mockClear();
+            }
+        }
+        await handle('NEW_CHAT', pdf);
+        expect(api.sidebarAction.toggle).not.toHaveBeenCalled();
+        expect(api.tabs.create).not.toHaveBeenCalled();
+        expect(api.tabs.sendMessage).not.toHaveBeenCalled();
+        expect(isTabConnected).not.toHaveBeenCalled();
+    });
+
+    it('detects extensionless PDFs and ignores unrelated PDF links and HTML in Gecko', async () => {
+        const { api, handle } = setup('floating');
+        const [response, filter] = api.webRequest.onResponseStarted.addListener.mock.calls[0];
+        expect(filter.types).toEqual(['main_frame']);
+        const document = { ...page, url: 'https://example.org/download?id=42' };
+        response({ tabId: page.id, url: document.url, responseHeaders: [
+            { name: 'Content-Type', value: 'Application/PDF; charset=binary' },
+        ] });
+        await handle(click, { ...document, url: document.url + '#page=2' });
+        expect(api.sidebarAction.toggle).toHaveBeenCalledOnce();
+        await handle(click, { ...page, url: page.url + '?ref=article.pdf', title: 'article.pdf' });
+        const html = { ...page, url: page.url + 'ordinary.pdf' };
+        response({ tabId: page.id, url: html.url, responseHeaders: [{ name: 'content-type', value: 'text/html' }] });
+        await handle(click, html);
+        expect(api.tabs.sendMessage).toHaveBeenCalledTimes(2);
+        expect(api.sidebarAction.toggle).toHaveBeenCalledOnce();
     });
 
     it('honors changes made from Preferences for ordinary webpages', async () => {
@@ -105,16 +129,6 @@ describe('extension sidebar commands', () => {
         expect(api.sidePanel.close).not.toHaveBeenCalled();
         await handle(click, page);
         expect(api.sidePanel.close).toHaveBeenCalledWith({ windowId: 2 });
-    });
-
-    it.each([click, shortcut])('toggles synchronously on a local PDF for %s', async (type) => {
-        const { api, handle, isTabConnected } = setup('sidebar');
-        const result = handle(type, pdf);
-        expect(api.sidebarAction.toggle).toHaveBeenCalledOnce();
-        await result;
-        expect(api.tabs.query).not.toHaveBeenCalled();
-        expect(api.tabs.create).not.toHaveBeenCalled();
-        expect(isTabConnected).not.toHaveBeenCalled();
     });
 
     it('does not open an unexpected tab when the browser rejects a toggle', async () => {
@@ -144,11 +158,11 @@ describe('extension sidebar commands', () => {
         expect(api.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ openerTabId: pdf.id }));
     });
 
-    it('keeps the preview on browsers without a native Gecko panel', async () => {
-        const { api, handle } = setup();
-        delete api.sidebarAction;
-        await handle(click, pdf);
-        expect(api.tabs.create).toHaveBeenCalledOnce();
+    it('keeps PDF preview an explicit action, including in browsers without a native sidebar', async () => {
+        const { api, handle } = setup(null, true);
+        await handle('PREVIEW_PDF', pdf);
+        expect(api.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ openerTabId: pdf.id }));
+        expect(api.tabs.sendMessage).not.toHaveBeenCalled();
     });
 
     it('still recovers a missing content script on regular pages without a panel', async () => {
