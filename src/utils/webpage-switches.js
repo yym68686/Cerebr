@@ -1,5 +1,6 @@
 import { storageAdapter, isExtensionEnvironment, getDb } from './storage-adapter.js';
 import { desktopBrowserRequest, onDesktopBrowserEvent } from '../platform/desktop-browser.js';
+import { requiresLocalPdfAttachment } from '../platform/local-pdf.js';
 import { subscribeLocalChanges, subscribeRemoteChanges } from '../runtime/sync/replica.js';
 import {
     clearCachedWebpageSources,
@@ -267,7 +268,7 @@ export async function getWebpageSwitchesForChat(chatId, { currentTab, tabs = [],
     if(globalThis.cerebrDesktop)return desktopBrowserRequest({type:'GET_WEBPAGE_SWITCHES',chatId,initialize:false});
     const knownTabs = tabs.length ? tabs : currentTab ? [currentTab] : [];
     currentTab = knownTabs.find((tab) => tab.id === currentTab?.id) || currentTab;
-    const currentIdentity = currentTab && webpageCacheIdentity(currentTab);
+    const currentIdentity = requiresLocalPdfAttachment(currentTab) ? null : webpageCacheIdentity(currentTab);
     if (isExtensionEnvironment && (knownTabs.length || initialize)) {
         return enqueueWrite(chatId, async () => {
             const existing = await readSwitchesRecord(chatId);

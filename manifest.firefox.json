@@ -37,6 +37,10 @@
       "128": "icons/icon128.png"
     }
   },
+  "sidebar_action": {
+    "default_panel": "dist/index.html",
+    "open_at_install": false
+  },
   "commands": {
     "toggle_sidebar": {
       "suggested_key": {

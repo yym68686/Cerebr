@@ -91,25 +91,27 @@ export function ComposerMenu({ ui, sources, events, onAddImages, onNewChat, onNa
                     <>
                         <MenuItem
                             id="composer-current-page"
-                            label={t('composer_current_page')}
+                            label={t(sources.localPdf ? 'composer_attach_local_pdf' : 'composer_current_page')}
                             description={
+                                sources.localPdf?.title ||
                                 sources.current?.title ||
                                 t(sources.loading ? 'webpage_tabs_loading' : 'composer_no_current_page')
                             }
-                            disabled={!sources.current}
+                            disabled={!sources.current && !sources.localPdf}
                             trailing={
                                 sources.current && sources.switches[sources.current.id] === true ? (
                                     <Icon name="check" />
                                 ) : null
                             }
                             onClick={async () => {
+                                if (sources.localPdf) return onAddImages();
                                 if (await sources.toggle([sources.current], true)) {
                                     events.close();
                                     focusEditor();
                                 }
                             }}
                         >
-                            <WebpageIcon tab={sources.current} />
+                            {sources.localPdf ? <Icon name="attachment" /> : <WebpageIcon tab={sources.current} />}
                         </MenuItem>
                         <MenuItem
                             id="webpage-qa"

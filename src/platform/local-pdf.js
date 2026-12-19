@@ -13,6 +13,11 @@ export function localPdfUrl(value) {
     }
 }
 
+// Gecko's built-in PDF viewer cannot host the extraction content script.
+export function requiresLocalPdfAttachment(tab) {
+    return globalThis.location?.protocol === 'moz-extension:' && !!localPdfUrl(tab?.url);
+}
+
 // Bind the viewer to a specific document without putting a local path in its URL.
 export async function localPdfRoute(tabId, url) {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url.href));

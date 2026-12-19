@@ -9,9 +9,18 @@ it('removes Firefox-only declarations from the Chrome package', () => {
     const manifest = createPackagedManifest(chromeManifest, { browser: 'chrome' });
     expect(manifest.background).toEqual({ service_worker: 'background.js', type: 'module' });
     expect(manifest.browser_specific_settings).toBeUndefined();
+    expect(manifest.sidebar_action).toBeUndefined();
 });
 
 it('removes the unsupported service worker declaration from the Firefox package', () => {
     const manifest = createPackagedManifest(firefoxManifest, { browser: 'firefox' });
     expect(manifest.background).toEqual({ scripts: ['background.js'], type: 'module' });
+    expect(manifest.sidebar_action).toEqual({ default_panel: 'index.html', open_at_install: false });
+});
+
+it('uses the same React entry for native sidebars in Zen checkouts and dist installs', () => {
+    for (const source of [chromeManifest, firefoxManifest]) {
+        expect(source.sidebar_action).toEqual({ default_panel: 'dist/index.html', open_at_install: false });
+        expect(createPackagedManifest(source).sidebar_action.default_panel).toBe('index.html');
+    }
 });

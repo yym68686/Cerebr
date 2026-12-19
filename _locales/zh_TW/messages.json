@@ -39,6 +39,7 @@
   "composer_remove_file": { "message": "移除 $1" },
   "composer_download_file": { "message": "下載 $1" },
   "composer_add_files": { "message": "新增圖片或檔案" },
+  "composer_attach_local_pdf": { "message": "選擇本機 PDF" },
   "composer_add_files_hint": { "message": "圖片、文件、試算表、Markdown、HTML 與字幕" },
   "composer_images": { "message": "已新增的圖片" },
   "composer_add_images_hint": { "message": "貼上或從裝置選擇" },

@@ -206,6 +206,26 @@ afterEach(async () => {
 });
 
 describe('Prompt Bar source picker', () => {
+    it('offers an attachment instead of automatically reading a local PDF in Gecko', async () => {
+        vi.stubGlobal('location', { protocol: 'moz-extension:' });
+        const pdf = { ...tabs[0], url: 'file:///tmp/article.PDF#page=2', title: 'article.PDF' };
+        browserAdapter.getAllTabs.mockResolvedValue([pdf, tabs[1]]);
+        browserAdapter.getCurrentTab.mockResolvedValue({ ...pdf, url: 'file://' });
+        state.messages = [];
+        await render('a', true);
+        expect(latest.selected).toEqual([]);
+        expect(latest.tabs).toEqual([tabs[1]]);
+        await click('#settings-button');
+        expect(host.querySelector('#composer-current-page').textContent).toContain('composer_attach_local_pdf');
+        await click('#composer-current-page');
+        expect(actions.images).toHaveBeenCalledOnce();
+        expect(await getEnabledTabsContent('a')).toBeNull();
+        expect(browserAdapter.sendMessage).not.toHaveBeenCalled();
+        browserAdapter.getCurrentTab.mockResolvedValue(tabs[1]);
+        await act(async () => { await latest.refresh(); await settleIO(); });
+        expect(latest.selected).toEqual([tabs[1]]);
+    });
+
     it('shows both same-URL tabs and keeps their cached chips independent on the web', async () => {
         const copies = [tabs[0], { ...tabs[0], id: 2, sourceId: 'other-chat', lastAccessed: 1 }];
         browserAdapter.getAllTabs.mockResolvedValue(copies);

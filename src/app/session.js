@@ -431,6 +431,8 @@ export function createSession({ messageInput, chatContainer }) {
         { capture: true }
     );
     listen(window, 'pagehide', flush);
+    if (isExtensionEnvironment && window.parent === window)
+        listen(window, 'cerebr:newChat', () => void newChat());
     listen(document, 'visibilitychange', () => {
         if (document.hidden) flush();
     });

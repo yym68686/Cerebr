@@ -6,7 +6,7 @@ const browserPageRequest = createBrowserPageRequests({ api: chrome, getPageConte
 const desktopSync = startExtensionSync({ browserRequest: browserPageRequest });
 import { extensionAssetPath } from '../../platform/assets.js';
 import { createTabConnection } from './tab-connection.js';
-import { createLocalPdfViewer } from './local-pdf-viewer.js';
+import { createSidebarCommandHandler } from './sidebar-command.js';
 import { createBackgroundPluginRuntime } from '../../plugin/background/background-plugin-runtime.js';
 import { isPluginBridgeMessage } from '../../plugin/bridge/plugin-bridge.js';
 import { createPageUserScriptService } from '../../plugin/page/page-user-script-service.js';
@@ -234,35 +234,16 @@ function mergePageDiagnostics(primary = [], secondary = []) {
 }
 
 const tabConnection = createTabConnection({ api: chrome });
-const openLocalPdfViewer = createLocalPdfViewer(chrome, chrome.runtime.getURL(extensionAssetPath('index.html')));
 const isTabConnected = tabConnection.isTabConnected;
 const reinjectContentScript = (tabId) =>
   tabConnection.reinjectContentScript(tabId, extensionAssetPath('content.js'));
 
-// 处理标签页连接和消息发送的通用函数
-async function handleTabCommand(commandType) {
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab) {
-      console.log('没有找到活动标签页');
-      return;
-    }
-    if (commandType === 'TOGGLE_SIDEBAR_toggle_sidebar' && await openLocalPdfViewer(tab)) return;
-
-    // 检查标签页是否已连接
-    const isConnected = await isTabConnected(tab.id);
-    if (!isConnected && await reinjectContentScript(tab.id)) {
-      await chrome.tabs.sendMessage(tab.id, { type: commandType });
-      return;
-    }
-
-    if (isConnected) {
-      await chrome.tabs.sendMessage(tab.id, { type: commandType });
-    }
-  } catch (error) {
-    console.error(`处理${commandType}命令失败:`, error);
-  }
-}
+const handleTabCommand = createSidebarCommandHandler({
+  api: globalThis.browser ?? chrome,
+  appUrl: chrome.runtime.getURL(extensionAssetPath('index.html')),
+  isTabConnected,
+  reinjectContentScript,
+});
 
 async function getActiveTabForDiagnostics(tabId = null) {
   const normalizedTabId = Number.isFinite(Number(tabId))
@@ -366,17 +347,10 @@ async function getPluginRuntimeDiagnosticsSnapshot(tabId = null) {
 }
 
 // 监听扩展图标点击
-chrome.action.onClicked.addListener(async (tab) => {
+chrome.action.onClicked.addListener(async (tab, info) => {
   console.log('扩展图标被点击');
   try {
-    if (await openLocalPdfViewer(tab)) return;
-    // 检查标签页是否已连接
-    const isConnected = await isTabConnected(tab.id);
-    if (!isConnected && await reinjectContentScript(tab.id)) {
-      await chrome.tabs.sendMessage(tab.id, { type: 'TOGGLE_SIDEBAR_onClicked' });
-    } else if (isConnected) {
-      await chrome.tabs.sendMessage(tab.id, { type: 'TOGGLE_SIDEBAR_onClicked' });
-    }
+    await handleTabCommand('TOGGLE_SIDEBAR_onClicked', tab, info);
   } catch (error) {
     console.error('处理切换失败:', error);
   } finally {
@@ -385,15 +359,17 @@ chrome.action.onClicked.addListener(async (tab) => {
 });
 
 // 简化后的命令监听器
-chrome.commands.onCommand.addListener(async (command) => {
+chrome.commands.onCommand.addListener(async (command, tab) => {
   console.log('onCommand:', command);
 
   try {
     if (command === 'toggle_sidebar') {
-      await handleTabCommand('TOGGLE_SIDEBAR_toggle_sidebar');
+      await handleTabCommand('TOGGLE_SIDEBAR_toggle_sidebar', tab);
     } else if (command === 'new_chat') {
-      await handleTabCommand('NEW_CHAT');
+      await handleTabCommand('NEW_CHAT', tab);
     }
+  } catch (error) {
+    console.error('处理快捷键失败:', error);
   } finally {
     void backgroundPluginRuntime.handleCommand(command);
   }

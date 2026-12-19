@@ -41,6 +41,14 @@
     overflow: hidden;
 }
 
+/* Leave room to type at the default width of a Firefox/Zen sidebar. */
+@container (max-width: 240px) {
+    .message-input-shell {
+        flex-basis: 100%;
+        order: -1;
+    }
+}
+
 #message-input {
     position: relative;
     width: 100%;

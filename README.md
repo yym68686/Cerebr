@@ -68,7 +68,8 @@ Born from a need for a clean, efficient browser AI assistant, Cerebr stands out 
    - Enable webpage Q&A switch
    - Automatically identify and extract current page content
    - Support intelligent PDF file Q&A
-   - To use Selection Actions on a local PDF, click the Cerebr extension button while viewing the file. Select text in the Cerebr preview. If the browser asks you to choose the file, select the same PDF.
+   - In Zen or Firefox, click the Cerebr extension button to toggle the browser sidebar beside a local PDF. To ask about the file, drag it into the sidebar or choose **+ → Choose local PDF**.
+   - For Selection Actions on a local PDF, Shift-click the extension button in Zen or Firefox, or click it in other browsers. Choose the same PDF if prompted and select text in the Cerebr preview.
 
 ## 💡 Tips & Shortcuts
 

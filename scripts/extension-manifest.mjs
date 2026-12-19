@@ -9,6 +9,7 @@ export function createPackagedManifest(source, { browser = 'cross-browser' } = {
     if (browser === 'chrome') {
         delete manifest.background.scripts;
         delete manifest.browser_specific_settings;
+        delete manifest.sidebar_action;
     } else if (browser === 'firefox') {
         delete manifest.background.service_worker;
     } else if (browser !== 'cross-browser') {
@@ -22,6 +23,7 @@ export function createPackagedManifest(source, { browser = 'cross-browser' } = {
     if (manifest.background.service_worker)
         manifest.background.service_worker = strip(manifest.background.service_worker);
     if (manifest.background.scripts) manifest.background.scripts = manifest.background.scripts.map(strip);
+    if (manifest.sidebar_action) manifest.sidebar_action.default_panel = strip(manifest.sidebar_action.default_panel);
     for (const content of manifest.content_scripts) content.js = content.js.map(strip);
     manifest.sandbox.pages = manifest.sandbox.pages.map(strip);
     for (const group of manifest.web_accessible_resources) group.resources = group.resources.map(strip);

@@ -39,6 +39,7 @@
   "composer_remove_file": { "message": "Remove $1" },
   "composer_download_file": { "message": "Download $1" },
   "composer_add_files": { "message": "Add images or files" },
+  "composer_attach_local_pdf": { "message": "Choose local PDF" },
   "composer_add_files_hint": { "message": "Images, documents, spreadsheets, Markdown, HTML and subtitles" },
   "composer_images": { "message": "Attached images" },
   "composer_add_images_hint": { "message": "Paste or choose from your device" },
